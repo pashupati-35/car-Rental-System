@@ -71,8 +71,8 @@ export interface CustomerPaymentItem {
   booking_id: number
   car_id: number
   amount: number | string
-  card_number?: string
-  expiry_date?: string
+  source?: string
+  reference?: string
   created_at?: string
   car?: {
     id: number

@@ -56,6 +56,14 @@ export function parseApiDate(raw?: string | null): Date | null {
   return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate())
 }
 
+export function formatDateKey(date: Date): string {
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-')
+}
+
 /** Numeric YYYYMMDD key for cheap same-day comparisons. */
 export function dayKey(date: Date): number {
   return date.getFullYear() * 10000 + date.getMonth() * 100 + date.getDate()

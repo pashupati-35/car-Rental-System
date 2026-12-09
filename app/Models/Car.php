@@ -9,6 +9,22 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Car extends Model
 {
+    public const PUBLIC_FIELDS = [
+        'id', 'owner_id', 'driver_id', 'car_name', 'car_model', 'car_number',
+        'number_of_seats', 'car_price_per_day', 'car_price_per_km', 'car_photo', 'status', 'available',
+    ];
+
+    public function scopeRentable($query)
+    {
+        return $query->whereIn('status', ['verified', 'available'])->where('available', 'yes');
+    }
+
+    public function scopePublicFleet($query)
+    {
+        return $query->rentable()->select(self::PUBLIC_FIELDS)
+            ->with(['owner:id,full_name', 'driver:id,name,experience_years,photo,status']);
+    }
+
     use HasFactory, SoftDeletes, UploadPathTrait;
 
     protected $table = 'cars';

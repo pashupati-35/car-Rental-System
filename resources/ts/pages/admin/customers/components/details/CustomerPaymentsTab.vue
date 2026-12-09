@@ -74,14 +74,15 @@ const emit = defineEmits<{
 
           <div class="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
             <span class="text-slate-400 font-mono text-[10px]">
-              Card: •••• {{ (p.card_number || '4242').slice(-4) }}
+              {{ p.reference || (p.source === 'demo' ? 'Demo' : p.source === 'manual' ? 'Recorded payment' : 'Legacy / unverified') }}
             </span>
             <button
               type="button"
               class="px-2.5 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs cursor-pointer"
+              v-if="p.source !== 'demo'"
               @click="emit('delete-payment', p.id)"
             >
-              Delete
+              Void
             </button>
           </div>
         </div>
@@ -99,7 +100,7 @@ const emit = defineEmits<{
                 Linked Order / Vehicle
               </th>
               <th class="py-3.5 px-5">
-                Payment Method
+                Source / reference
               </th>
               <th class="py-3.5 px-5">
                 Amount Paid
@@ -120,7 +121,7 @@ const emit = defineEmits<{
             >
               <td class="py-4 px-5">
                 <span class="font-mono font-bold text-slate-900 dark:text-white block">#PAY-{{ p.id }}</span>
-                <span class="text-[10px] text-emerald-600 font-bold">Settled</span>
+                <span class="text-[10px] text-emerald-600 font-bold">Recorded entry</span>
               </td>
 
               <td class="py-4 px-5">
@@ -129,8 +130,8 @@ const emit = defineEmits<{
               </td>
 
               <td class="py-4 px-5 font-mono text-slate-600 dark:text-slate-400">
-                <span>•••• {{ (p.card_number || '4242').slice(-4) }}</span>
-                <span class="text-[10px] text-slate-400 block">Exp: {{ p.expiry_date || '12/28' }}</span>
+                <span>{{ p.source === 'demo' ? 'Demo' : p.source === 'manual' ? 'Recorded' : 'Legacy / unverified' }}</span>
+                <span class="text-[10px] text-slate-400 block">{{ p.reference }}</span>
               </td>
 
               <td class="py-4 px-5">
@@ -147,9 +148,10 @@ const emit = defineEmits<{
                 <button
                   type="button"
                   class="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] cursor-pointer"
+                  v-if="p.source !== 'demo'"
                   @click="emit('delete-payment', p.id)"
                 >
-                  Delete Record
+                  Void Record
                 </button>
               </td>
             </tr>

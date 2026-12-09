@@ -308,13 +308,13 @@ const rejectCar = (carId: number) => {
 
         <!-- Card 6: Total Volume / Revenue -->
         <Link
-          href="/admin/booked-cars"
+          href="/admin/finance"
           class="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700 hover:shadow-md transition-all flex flex-col justify-between group cursor-pointer"
         >
           <div class="flex items-start justify-between">
             <div class="space-y-1">
               <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider group-hover:text-emerald-600 transition-colors">
-                Rental Revenue
+                Recorded Payments
               </p>
               <h3 class="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400">
                 ${{ Number(statsData.totalRevenue).toLocaleString() }}

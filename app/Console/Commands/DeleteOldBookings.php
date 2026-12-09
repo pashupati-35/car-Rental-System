@@ -3,31 +3,27 @@
 namespace App\Console\Commands;
 
 use App\Models\BookingCar;
-use Carbon\Carbon;
+use App\Services\Admin\AdminCountCacheService;
 use Illuminate\Console\Command;
 
 class DeleteOldBookings extends Command
 {
     protected $signature = 'bookings:cleanup';
 
-    protected $description = 'Delete bookings that are more than 3 days old or have a status of "cancel"';
+    protected $description = 'Archive canceled bookings without payment history after three days';
 
-    public function __construct()
+    public function handle(): int
     {
-        parent::__construct();
-    }
+        $count = BookingCar::whereIn('status', BookingCar::CANCELED_STATUSES)
+            ->where('updated_at', '<', now()->subDays(3))
+            ->whereDoesntHave('payments', fn ($query) => $query->withTrashed())
+            ->delete();
 
-    public function handle()
-    {
-        $dateThreshold = Carbon::now()->subDays(3);
+        if ($count > 0) {
+            AdminCountCacheService::clear();
+        }
+        $this->info("Archived {$count} canceled bookings.");
 
-        $query = BookingCar::where('created_at', '<', $dateThreshold)
-            ->orWhere('status', 'cancel');
-
-        $count = $query->count();
-
-        $query->delete();
-
-        $this->info("Old and canceled bookings deleted successfully. Total deleted: $count");
+        return self::SUCCESS;
     }
 }

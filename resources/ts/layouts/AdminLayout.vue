@@ -78,6 +78,7 @@ const adminNav = computed(() => [
     href: '/admin/booked-cars', 
     badge: adminCounts.value.pendingBookings ? `${adminCounts.value.pendingBookings} Pend` : (adminCounts.value.totalBookings ? String(adminCounts.value.totalBookings) : ''), 
   },
+  { title: 'Finance', icon: 'ri-wallet-3-line', href: '/admin/finance', badge: '' },
   { 
     title: 'Fleet Owners', 
     icon: 'ri-building-line', 

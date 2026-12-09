@@ -34,11 +34,10 @@ class StoreBookingRequest extends FormRequest
             'car_id' => 'required|exists:cars,id',
             'pickup_location' => 'required|string|max:255',
             'drop_location' => 'required|string|max:255',
-            'rent_start_date' => 'required|date',
-            'rent_end_date' => 'required|date|after_or_equal:rent_start_date',
+            'rent_start_date' => 'required|date_format:Y-m-d|after_or_equal:today',
+            'rent_end_date' => 'required|date_format:Y-m-d|after_or_equal:rent_start_date',
             'pick_up_date' => 'nullable|date',
             'last_date' => 'nullable|date',
-            'distance_traveled' => 'nullable|numeric|min:0',
             'purpose' => 'nullable|string|max:255',
             'other_purpose' => 'nullable|string|max:255',
             'note' => 'nullable|string|max:1000',
@@ -73,7 +72,6 @@ class StoreBookingRequest extends FormRequest
             'customer_id' => auth('customer')->id(),
             'purpose' => $validated['purpose'] ?? $this->input('note') ?? null,
             'other_purpose' => $validated['other_purpose'] ?? null,
-            'distance_traveled' => $validated['distance_traveled'] ?? 0,
         ]);
     }
 }

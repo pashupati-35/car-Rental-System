@@ -10,6 +10,10 @@ class Payment extends Model
 {
     use HasFactory, SoftDeletes;
 
+    public const SOURCE_MANUAL = 'manual';
+
+    public const SOURCE_DEMO = 'demo';
+
     protected $fillable = [
         'customer_id',
         'car_id',
@@ -18,6 +22,8 @@ class Payment extends Model
         'card_number',
         'expiry_date',
         'cvv',
+        'source',
+        'reference',
     ];
 
     protected $casts = [
@@ -27,6 +33,7 @@ class Payment extends Model
     protected $hidden = [
         'cvv',
         'card_number',
+        'expiry_date',
     ];
 
     // Define relationships

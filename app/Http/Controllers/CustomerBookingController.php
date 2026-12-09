@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Services\BookingService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 
 class CustomerBookingController extends Controller
@@ -13,61 +12,28 @@ class CustomerBookingController extends Controller
         protected BookingService $bookingService,
     ) {}
 
-    public function index()
+    public function index(Request $request)
     {
-        $customer = Auth::guard('customer')->user() ?: Auth::user();
-        if (! $customer) {
-            return redirect()->route('customer.login');
-        }
-
-        $bookings = $this->bookingService->getCustomerBookings($customer->id);
-
         return Inertia::render('customer/Bookings', [
-            'bookings' => $bookings,
-            'customer' => $customer,
+            'bookings' => $this->bookingService->getCustomerBookings($request->user('customer')->id),
         ]);
     }
 
-    public function show($id)
+    public function show(Request $request, $id)
     {
-        $customer = Auth::guard('customer')->user() ?: Auth::user();
-        if (! $customer) {
-            return redirect()->route('customer.login');
-        }
+        $booking = $this->bookingService->getCustomerBooking($request->user('customer')->id, (int) $id);
 
-        $booking = $this->bookingService->getBookingById((int) $id);
-        if (! $booking || $booking->customer_id !== $customer->id) {
-            abort(404);
-        }
-
-        return Inertia::render('customer/Bookings', [
-            'bookings' => [$booking],
-            'selectedBooking' => $booking,
-            'customer' => $customer,
-        ]);
+        return Inertia::render('customer/Bookings', ['bookings' => [$booking]]);
     }
 
     public function cancelBooking(Request $request, $id)
     {
-        $customer = Auth::guard('customer')->user() ?: Auth::user();
-        if (! $customer) {
-            return redirect()->route('customer.login');
+        $this->bookingService->cancelBookingByCustomer((int) $id, $request->user('customer')->id);
+
+        if ($request->expectsJson()) {
+            return response()->json(['status' => 'success', 'message' => 'Booking canceled successfully.']);
         }
 
-        try {
-            $this->bookingService->cancelBookingByCustomer((int) $id, $customer->id);
-
-            if ($request->wantsJson()) {
-                return response()->json(['status' => 'success', 'message' => 'Booking canceled successfully.']);
-            }
-
-            return redirect()->route('customer.bookings')->with('success', 'Your booking has been canceled.');
-        } catch (\Exception $e) {
-            if ($request->wantsJson()) {
-                return response()->json(['status' => 'error', 'message' => 'This booking cannot be canceled.'], 422);
-            }
-
-            return redirect()->route('customer.bookings')->with('error', 'This booking cannot be canceled.');
-        }
+        return redirect()->route('customer.bookings')->with('success', 'Your booking has been canceled.');
     }
 }

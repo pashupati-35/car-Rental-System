@@ -10,6 +10,23 @@ class BookingCar extends Model
 {
     use HasFactory, SoftDeletes;
 
+    public const HOLD_STATUSES = ['reserved', 'pending'];
+
+    public const CONFIRMED_STATUSES = ['booked', 'confirm', 'confirmed', 'completed'];
+
+    public const CANCELED_STATUSES = ['cancel', 'canceled', 'cancelled'];
+
+    public function scopeBlocking($query)
+    {
+        return $query->where(function ($query) {
+            $query->whereIn('status', self::CONFIRMED_STATUSES)
+                ->orWhere(function ($query) {
+                    $query->whereIn('status', self::HOLD_STATUSES)
+                        ->where('created_at', '>', now()->subHours(2));
+                });
+        });
+    }
+
     protected $table = 'booking_car';
 
     protected $fillable = [
@@ -26,8 +43,8 @@ class BookingCar extends Model
     ];
 
     protected $casts = [
-        'pick_up_date' => 'datetime',
-        'last_date' => 'datetime',
+        'pick_up_date' => 'date:Y-m-d',
+        'last_date' => 'date:Y-m-d',
         'total_price' => 'float',
     ];
 

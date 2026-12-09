@@ -15,12 +15,16 @@ const cancellingId = ref<number | null>(null)
 const cancelSuccess = ref('')
 const cancelError = ref('')
 
+const isConfirmed = (status: string) => ['confirm', 'confirmed', 'booked', 'completed'].includes(status)
+const isPending = (status: string) => ['pending', 'reserved'].includes(status)
+const isCanceled = (status: string) => ['cancel', 'canceled', 'cancelled'].includes(status)
+
 const filteredBookings = computed(() => {
   return (props.bookings || []).filter((b: any) => {
     // Filter by status
-    if (activeFilter.value === 'confirm' && b.status !== 'confirm' && b.status !== 'booked') return false
-    if (activeFilter.value === 'pending' && b.status !== 'pending' && b.status !== 'reserved') return false
-    if (activeFilter.value === 'cancel' && b.status !== 'cancel' && b.status !== 'canceled') return false
+    if (activeFilter.value === 'confirm' && !isConfirmed(b.status)) return false
+    if (activeFilter.value === 'pending' && !isPending(b.status)) return false
+    if (activeFilter.value === 'cancel' && !isCanceled(b.status)) return false
 
     // Filter by search query
     if (search.value.trim()) {
@@ -38,16 +42,16 @@ const filteredBookings = computed(() => {
 })
 
 const confirmedCount = computed(() => {
-  return (props.bookings || []).filter((b: any) => b.status === 'confirm' || b.status === 'booked').length
+  return (props.bookings || []).filter((b: any) => isConfirmed(b.status)).length
 })
 
 const pendingCount = computed(() => {
-  return (props.bookings || []).filter((b: any) => b.status === 'pending' || b.status === 'reserved').length
+  return (props.bookings || []).filter((b: any) => isPending(b.status)).length
 })
 
 const totalSpent = computed(() => {
   return (props.bookings || [])
-    .filter((b: any) => b.status === 'confirm' || b.status === 'booked')
+    .filter((b: any) => isConfirmed(b.status))
     .reduce((sum: number, b: any) => sum + (parseFloat(b.total_price) || 0), 0)
 })
 
@@ -253,13 +257,13 @@ const getCarImage = (car: any) => {
                 <span class="text-[10px] font-mono font-bold text-gray-400">#BK-{{ booking.id }}</span>
                 <span
                   :class="{
-                    'bg-emerald-50 text-emerald-700 border-emerald-200': booking.status === 'confirm' || booking.status === 'booked',
-                    'bg-amber-50 text-amber-700 border-amber-200': booking.status === 'pending' || booking.status === 'reserved',
-                    'bg-rose-50 text-rose-700 border-rose-200': booking.status === 'cancel' || booking.status === 'canceled',
+                    'bg-emerald-50 text-emerald-700 border-emerald-200': isConfirmed(booking.status),
+                    'bg-amber-50 text-amber-700 border-amber-200': isPending(booking.status),
+                    'bg-rose-50 text-rose-700 border-rose-200': isCanceled(booking.status),
                   }"
                   class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border"
                 >
-                  {{ (booking.status === 'confirm' || booking.status === 'booked') ? 'Paid & Confirmed' : (booking.status === 'cancel' || booking.status === 'canceled') ? 'Canceled' : 'Pending' }}
+                  {{ (isConfirmed(booking.status)) ? booking.status === 'completed' ? 'Completed' : 'Confirmed' : (isCanceled(booking.status)) ? 'Canceled' : 'Pending' }}
                 </span>
               </div>
               <h4 class="font-bold text-base text-gray-900 dark:text-white truncate mt-0.5">
@@ -319,8 +323,12 @@ const getCarImage = (car: any) => {
 
           <!-- Actions -->
           <div class="flex items-center justify-end gap-2 pt-1">
+            <Link v-if="isPending(booking.status)" :href="`/payment/${booking.id}`"
+              class="px-3.5 py-1.5 rounded-xl border border-blue-200 text-blue-700 text-xs font-semibold dark:text-blue-300">
+              Reservation details
+            </Link>
             <button
-              v-if="booking.status !== 'cancel' && booking.status !== 'canceled'"
+              v-if="!isCanceled(booking.status) && booking.status !== 'completed'"
               type="button"
               :disabled="cancellingId === booking.id"
               class="px-3.5 py-1.5 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-semibold transition-colors disabled:opacity-50 flex items-center gap-1.5"

@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import FrontendLayout from '@/layouts/FrontendLayout.vue'
+import { formatDateKey } from '@/utils/calendarEvents'
 
 interface CarItem {
   id: number
@@ -13,25 +14,14 @@ interface CarItem {
   image?: string
 }
 
-interface CustomerItem {
-  id?: number
-  name?: string
-  email?: string
-  contact_number?: string
-}
-
 interface BookingItem {
   id: number
   booking_id?: string
   car_id: number
-  customer_id?: number
-  name?: string
   pick_up_date: string
   last_date: string
   status: string
-  total_price?: number
   car?: CarItem
-  customer?: CustomerItem
 }
 
 const props = defineProps<{
@@ -111,14 +101,14 @@ const calendarDays = computed(() => {
   const startingDayOfWeek = firstDayOfMonth.getDay() // 0 = Sun, 1 = Mon ...
   const totalDaysInMonth = lastDayOfMonth.getDate()
 
-  const todayStr = new Date().toISOString().split('T')[0]
+  const todayStr = formatDateKey(new Date())
 
   // Previous month overflow days
   const prevMonthLastDay = new Date(year.value, month.value, 0).getDate()
   for (let i = startingDayOfWeek - 1; i >= 0; i--) {
     const dayNum = prevMonthLastDay - i
     const d = new Date(year.value, month.value - 1, dayNum)
-    const dateStr = d.toISOString().split('T')[0]
+    const dateStr = formatDateKey(d)
 
     days.push({
       date: d,
@@ -133,10 +123,7 @@ const calendarDays = computed(() => {
   // Current month days
   for (let dayNum = 1; dayNum <= totalDaysInMonth; dayNum++) {
     const d = new Date(year.value, month.value, dayNum)
-    const y = d.getFullYear()
-    const m = String(d.getMonth() + 1).padStart(2, '0')
-    const dayPadded = String(dayNum).padStart(2, '0')
-    const dateStr = `${y}-${m}-${dayPadded}`
+    const dateStr = formatDateKey(d)
 
     days.push({
       date: d,
@@ -152,7 +139,7 @@ const calendarDays = computed(() => {
   const remainingSlots = (7 - (days.length % 7)) % 7
   for (let i = 1; i <= remainingSlots; i++) {
     const d = new Date(year.value, month.value + 1, i)
-    const dateStr = d.toISOString().split('T')[0]
+    const dateStr = formatDateKey(d)
 
     days.push({
       date: d,
@@ -169,8 +156,8 @@ const calendarDays = computed(() => {
 
 const getBookingsForDate = (dateStr: string): BookingItem[] => {
   return filteredBookings.value.filter((b: BookingItem) => {
-    const start = b.pick_up_date ? b.pick_up_date.split(' ')[0] : ''
-    const end = b.last_date ? b.last_date.split(' ')[0] : ''
+    const start = b.pick_up_date ? b.pick_up_date.slice(0, 10) : ''
+    const end = b.last_date ? b.last_date.slice(0, 10) : ''
     
     return dateStr >= start && dateStr <= end
   })
@@ -404,7 +391,7 @@ const thisMonthBookingsCount = computed(() => {
                 :key="b.id"
                 class="px-1.5 py-1 rounded-lg text-[10px] font-bold truncate border flex items-center justify-between gap-1"
                 :class="getStatusBadgeClass(b.status)"
-                :title="`${b.car?.car_name || 'Vehicle'} - ${b.customer?.name || b.name || 'Customer'}`"
+                :title="`${b.car?.car_name || 'Vehicle'}`"
               >
                 <span class="truncate">{{ b.car?.car_name || b.car?.brand || 'Car' }}</span>
                 <span class="text-[8px] uppercase font-mono opacity-80 shrink-0">{{ b.status }}</span>
@@ -510,18 +497,6 @@ const thisMonthBookingsCount = computed(() => {
               </div>
 
               <div class="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-slate-200/60 dark:border-slate-700/60">
-                <div>
-                  <span class="text-[10px] text-slate-400 block font-semibold">Customer</span>
-                  <span class="font-bold text-slate-800 dark:text-slate-200 truncate block">
-                    {{ b.customer?.name || b.name || 'Customer' }}
-                  </span>
-                </div>
-                <div>
-                  <span class="text-[10px] text-slate-400 block font-semibold">Rental Price</span>
-                  <span class="font-bold text-emerald-600 dark:text-emerald-400">
-                    ${{ b.total_price || 0 }}
-                  </span>
-                </div>
                 <div class="col-span-2">
                   <span class="text-[10px] text-slate-400 block font-semibold">Reservation Period</span>
                   <span class="font-mono text-[11px] text-slate-700 dark:text-slate-300">

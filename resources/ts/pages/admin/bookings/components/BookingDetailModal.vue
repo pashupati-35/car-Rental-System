@@ -82,7 +82,7 @@ const emit = defineEmits<{
 
         <div class="flex items-center gap-2">
           <button
-            v-if="booking.status === 'pending'"
+            v-if="['pending', 'reserved'].includes(booking.status || '')"
             type="button"
             class="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold text-xs cursor-pointer"
             @click="emit('cancel', booking.id); emit('close');"
@@ -90,7 +90,7 @@ const emit = defineEmits<{
             Cancel Order
           </button>
           <button
-            v-if="booking.status === 'pending'"
+            v-if="['pending', 'reserved'].includes(booking.status || '')"
             type="button"
             class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-500/20 cursor-pointer"
             @click="emit('confirm', booking.id); emit('close');"

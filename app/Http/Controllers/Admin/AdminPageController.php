@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Admin;
 use App\DTOs\Filters\ActivityLogFilterDTO;
 use App\DTOs\Filters\EmailLogFilterDTO;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\AdminResource;
 use App\Models\ActivityLog\ActivityLog;
 use App\Models\EmailLog\EmailLog;
+use App\Models\Payment;
 use App\Repositories\Admin\ActivityLogRepositoryInterface;
 use App\Repositories\Admin\EmailLogRepositoryInterface;
 use App\Services\BookingService;
@@ -33,11 +35,6 @@ class AdminPageController extends Controller
         protected ActivityLogRepositoryInterface $activityLogRepo,
         protected EmailLogRepositoryInterface $emailLogRepo,
     ) {}
-
-    public function dashboard(Request $request)
-    {
-        return Inertia::render('admin/Dashboard');
-    }
 
     public function cars(Request $request)
     {
@@ -185,7 +182,7 @@ class AdminPageController extends Controller
             'cancelled_bookings' => $bookings->whereIn('status', ['cancel', 'cancelled'])->count(),
             'pending_bookings' => $bookings->where('status', 'pending')->count(),
             'total_spent' => $bookings->whereIn('status', ['confirm', 'confirmed', 'completed'])->sum('total_price'),
-            'total_payments' => $payments->sum('amount'),
+            'total_payments' => $payments->where('source', Payment::SOURCE_MANUAL)->sum('amount'),
         ];
 
         return Inertia::render('admin/CustomerDetails', [
@@ -274,7 +271,7 @@ class AdminPageController extends Controller
         $admin = Auth::guard('admin')->user();
 
         return Inertia::render('admin/Profile', [
-            'user' => $admin ? (new \App\Http\Resources\AdminResource($admin))->resolve() : null,
+            'user' => $admin ? (new AdminResource($admin))->resolve() : null,
         ]);
     }
 
@@ -283,7 +280,7 @@ class AdminPageController extends Controller
         $admin = Auth::guard('admin')->user();
 
         return Inertia::render('admin/Security', [
-            'user' => $admin ? (new \App\Http\Resources\AdminResource($admin))->resolve() : null,
+            'user' => $admin ? (new AdminResource($admin))->resolve() : null,
         ]);
     }
 

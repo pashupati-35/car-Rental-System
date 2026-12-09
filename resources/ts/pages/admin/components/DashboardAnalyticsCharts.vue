@@ -45,36 +45,7 @@ const navigateTo = (url: string) => {
 }
 
 // Prepare trend dataset
-const trendData = computed(() => {
-  if (props.bookingTrends && props.bookingTrends.length > 0) {
-    return props.bookingTrends
-  }
-
-  // Realistic fallback generated if empty
-  const count = Math.max(props.stats.totalBookings || 10, 8)
-  const fallback: BookingTrendPoint[] = []
-  const baseRevenue = props.stats.totalRevenue || 4500
-  const avg = baseRevenue / count
-
-  for (let i = 1; i <= count; i++) {
-    const variance = Math.sin(i * 0.8) * (avg * 0.45)
-    const amount = Math.max(80, Math.round(avg + variance))
-
-    fallback.push({
-      id: i,
-      booking_id: i,
-      date: `Day ${i}`,
-      day_name: `D${i}`,
-      amount: amount,
-      status: i % 7 === 0 ? 'cancel' : i % 5 === 0 ? 'pending' : 'confirm',
-      customer_name: `Client #${i}`,
-      car_name: `Fleet Vehicle #${i}`,
-      car_number: `BA-${i}-PA`,
-    })
-  }
-  
-  return fallback
-})
+const trendData = computed(() => props.bookingTrends)
 
 // Max metric values for scaling
 const maxAmount = computed(() => {
@@ -345,11 +316,11 @@ const userSlices = computed(() => {
 
 // KPI Metrics
 const avgBookingValue = computed(() => {
-  const rev = props.stats.totalRevenue || 0
+  const total = trendData.value.reduce((sum, booking) => sum + booking.amount, 0)
   const b = props.stats.totalBookings || 0
   if (!b) return '$0'
   
-  return `$${Math.round(rev / b)}`
+  return `$${Math.round(total / b)}`
 })
 
 const confirmationRate = computed(() => {
@@ -449,11 +420,11 @@ const driverAllocationRate = computed(() => {
           <div class="flex items-center gap-2">
             <span class="w-3 h-3 rounded-full bg-gradient-to-r from-blue-500 to-indigo-600 animate-pulse" />
             <h3 class="font-black text-lg text-slate-900 dark:text-white">
-              Booking Velocity & Revenue Trajectory
+              Booking activity
             </h3>
           </div>
           <p class="text-xs text-slate-500 mt-0.5">
-            Interactive timeline tracking live reservations, revenue flow, and reservation performance
+            Rental values for individual bookings
           </p>
         </div>
 
@@ -466,7 +437,7 @@ const driverAllocationRate = computed(() => {
               :class="activeMetric === 'revenue' ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'"
               @click="activeMetric = 'revenue'"
             >
-              <i class="ri-line-chart-line me-1" /> Revenue ($)
+              <i class="ri-line-chart-line me-1" /> Rental value ($)
             </button>
             <button
               type="button"
@@ -499,7 +470,8 @@ const driverAllocationRate = computed(() => {
       </div>
 
       <!-- SVG Line Graph Area with Hover Interaction -->
-      <div class="relative w-full overflow-hidden pt-2">
+      <p v-if="!trendData.length" class="py-10 text-center text-sm text-slate-500">No bookings to chart yet.</p>
+      <div v-else class="relative w-full overflow-hidden pt-2">
         <svg
           class="w-full h-56 sm:h-64"
           :viewBox="`0 0 ${svgWidth} ${svgHeight}`"
@@ -771,9 +743,9 @@ const driverAllocationRate = computed(() => {
       <div class="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
         <div
           class="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 hover:bg-indigo-50/50 transition-colors cursor-pointer group"
-          @click="navigateTo('/admin/booked-cars')"
+          @click="navigateTo('/admin/finance')"
         >
-          <span class="text-[10px] font-extrabold uppercase text-slate-400 block group-hover:text-indigo-600 transition-colors">Total Tracked Revenue</span>
+          <span class="text-[10px] font-extrabold uppercase text-slate-400 block group-hover:text-indigo-600 transition-colors">Recorded payments</span>
           <span class="text-base font-black text-slate-900 dark:text-white font-mono">${{ Number(stats.totalRevenue).toLocaleString() }}</span>
         </div>
 
@@ -781,7 +753,7 @@ const driverAllocationRate = computed(() => {
           class="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 hover:bg-emerald-50/50 transition-colors cursor-pointer group"
           @click="navigateTo('/admin/booked-cars?status=confirm')"
         >
-          <span class="text-[10px] font-extrabold uppercase text-slate-400 block group-hover:text-emerald-600 transition-colors">Confirmed Revenue</span>
+          <span class="text-[10px] font-extrabold uppercase text-slate-400 block group-hover:text-emerald-600 transition-colors">Confirmed bookings</span>
           <span class="text-base font-black text-emerald-600 dark:text-emerald-400 font-mono">{{ stats.confirmedBookings }} Orders</span>
         </div>
 

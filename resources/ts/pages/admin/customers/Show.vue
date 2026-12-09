@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Head, Link, router } from '@inertiajs/vue3'
+import { Head, Link, router, usePage } from '@inertiajs/vue3'
 import AdminLayout from '@/layouts/AdminLayout.vue'
 import axios from 'axios'
 import type { CustomerItem, CustomerStats, CustomerBookingItem, CustomerPaymentItem } from './types'
@@ -21,7 +21,8 @@ const props = defineProps<{
   stats: CustomerStats
 }>()
 
-const activeTab = ref<'bookings' | 'payments' | 'profile'>('bookings')
+const paymentBooking = Number(new URLSearchParams(usePage().url.split('?')[1] ?? '').get('payment_booking'))
+const activeTab = ref<'bookings' | 'payments' | 'profile'>(paymentBooking ? 'payments' : 'bookings')
 const message = ref('')
 const errorMessage = ref('')
 const submitting = ref(false)
@@ -190,26 +191,24 @@ const showPaymentModal = ref(false)
 const paymentForm = ref({
   booking_id: props.bookings[0]?.id || '',
   car_id: props.bookings[0]?.car_id || '',
-  amount: props.bookings[0]?.total_price || 150,
-  card_number: '4242',
-  expiry_date: '12/28',
+  amount: '' as number | string,
+  reference: '',
 })
 
 const openRecordPaymentModal = () => {
-  if (props.bookings.length === 0) {
-    alert('Please create a rental booking order for this customer before recording a payment.')
-    
-    return
-  }
+  const booking = props.bookings.find(item => item.id === paymentBooking) ?? props.bookings[0]
   paymentForm.value = {
-    booking_id: props.bookings[0].id,
-    car_id: props.bookings[0].car_id,
-    amount: props.bookings[0].total_price,
-    card_number: '4242',
-    expiry_date: '12/28',
+    booking_id: booking?.id ?? '',
+    car_id: booking?.car_id ?? '',
+    amount: '',
+    reference: '',
   }
   errorMessage.value = ''
   showPaymentModal.value = true
+}
+
+if (paymentBooking && props.bookings.some(booking => booking.id === paymentBooking)) {
+  openRecordPaymentModal()
 }
 
 const savePayment = async () => {
@@ -230,11 +229,11 @@ const savePayment = async () => {
 }
 
 const deletePayment = async (paymentId: number) => {
-  if (!confirm('Are you sure you want to remove this payment record?')) return
+  if (!confirm('Void this payment entry? This does not issue a refund.')) return
   try {
     const res = await axios.delete(`/admin/customers/${props.customer.id}/payments/${paymentId}`)
     if (res.data?.status === 'success' || res.status === 200) {
-      message.value = 'Payment record removed.'
+      message.value = 'Payment entry voided.'
       router.reload({ only: ['payments', 'stats'] })
     }
   } catch (err: any) {

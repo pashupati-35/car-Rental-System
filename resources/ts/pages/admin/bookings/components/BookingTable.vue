@@ -44,7 +44,7 @@ const emit = defineEmits<{
               <div class="flex items-center gap-2">
                 <span class="font-mono text-xs font-bold text-slate-400">#ORD-{{ booking.id }}</span>
                 <span
-                  :class="booking.status === 'confirm' || booking.status === 'confirmed' || booking.status === 'completed' ? 'bg-emerald-50 text-emerald-700' : booking.status === 'pending' ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'"
+                  :class="['confirm', 'confirmed', 'booked', 'completed'].includes(booking.status || '') ? 'bg-emerald-50 text-emerald-700' : ['pending', 'reserved'].includes(booking.status || '') ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'"
                   class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider"
                 >
                   {{ booking.status || 'pending' }}
@@ -89,7 +89,7 @@ const emit = defineEmits<{
 
             <div class="flex items-center gap-1.5">
               <button
-                v-if="booking.status === 'pending'"
+                v-if="['pending', 'reserved'].includes(booking.status || '')"
                 type="button"
                 class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer"
                 @click="emit('confirm', booking.id)"
@@ -97,7 +97,7 @@ const emit = defineEmits<{
                 Confirm
               </button>
               <button
-                v-if="booking.status === 'pending'"
+                v-if="['pending', 'reserved'].includes(booking.status || '')"
                 type="button"
                 class="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold text-xs cursor-pointer"
                 @click="emit('cancel', booking.id)"
@@ -191,7 +191,7 @@ const emit = defineEmits<{
 
               <td class="py-4 px-5">
                 <span
-                  :class="booking.status === 'confirm' || booking.status === 'confirmed' || booking.status === 'completed' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : booking.status === 'pending' ? 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300'"
+                  :class="['confirm', 'confirmed', 'booked', 'completed'].includes(booking.status || '') ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : ['pending', 'reserved'].includes(booking.status || '') ? 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300'"
                   class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider inline-block"
                 >
                   {{ booking.status || 'pending' }}
@@ -207,7 +207,7 @@ const emit = defineEmits<{
                   Inspect
                 </button>
                 <button
-                  v-if="booking.status === 'pending'"
+                  v-if="['pending', 'reserved'].includes(booking.status || '')"
                   type="button"
                   class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer"
                   @click="emit('confirm', booking.id)"
@@ -215,7 +215,7 @@ const emit = defineEmits<{
                   Confirm
                 </button>
                 <button
-                  v-if="booking.status === 'pending'"
+                  v-if="['pending', 'reserved'].includes(booking.status || '')"
                   type="button"
                   class="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold text-[11px] cursor-pointer"
                   @click="emit('cancel', booking.id)"

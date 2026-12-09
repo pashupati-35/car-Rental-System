@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
+import { formatDateKey, parseApiDate } from '@/utils/calendarEvents'
 import { Head, Link, router } from '@inertiajs/vue3'
 import CustomerLayout from '@/layouts/CustomerLayout.vue'
 import MessageBox from '@/components/MessageBox.vue'
@@ -149,10 +150,6 @@ const categories = [
 const openDriverModal = (driver: any, fallbackName = 'Assigned Chauffeur') => {
   selectedDriver.value = driver || {
     name: fallbackName,
-    phone: '+977-9800000000',
-    email: 'chauffeur@carrental.com',
-    experience_years: 5,
-    license_number: 'LIC-NP-883921',
     status: 'active',
   }
   isDriverModalOpen.value = true
@@ -161,10 +158,6 @@ const openDriverModal = (driver: any, fallbackName = 'Assigned Chauffeur') => {
 const openOwnerModal = (owner: any, fallbackName = 'Verified Fleet Partner') => {
   selectedOwner.value = owner || {
     full_name: fallbackName,
-    contact_number: '+977-9811111111',
-    email: 'fleet.partner@carrental.com',
-    address: 'Kathmandu Ring Road Hub, Nepal',
-    unique_identifier: 'OWN-PARTNER-01',
   }
   isOwnerModalOpen.value = true
 }
@@ -179,10 +172,11 @@ const formattedBookedDates = computed(() => {
     const startStr = (b.pick_up_date || '').split('T')[0]
     const endStr = (b.last_date || '').split('T')[0]
     if (startStr && endStr) {
-      const curr = new Date(startStr)
-      const last = new Date(endStr)
+      const curr = parseApiDate(startStr)
+      const last = parseApiDate(endStr)
+      if (!curr || !last) return
       while (curr <= last) {
-        dates.push(curr.toISOString().split('T')[0])
+        dates.push(formatDateKey(curr))
         curr.setDate(curr.getDate() + 1)
       }
     }
@@ -222,11 +216,13 @@ const openBookingModal = (car: any) => {
 
   // Find next free dates
   const now = new Date()
-  const pickup = new Date(now.getTime() + 86400000)
-  const drop = new Date(now.getTime() + 86400000 * 3)
+  const pickup = new Date(now)
+  pickup.setDate(now.getDate() + 1)
+  const drop = new Date(now)
+  drop.setDate(now.getDate() + 3)
 
-  const pStr = pickup.toISOString().split('T')[0]
-  const dStr = drop.toISOString().split('T')[0]
+  const pStr = formatDateKey(pickup)
+  const dStr = formatDateKey(drop)
 
   bookingForm.value = {
     pick_up_date: pStr,
@@ -244,11 +240,11 @@ const calculatedDays = computed(() => {
   const end = new Date(bookingForm.value.last_date).getTime()
   const diff = Math.ceil((end - start) / (1000 * 3600 * 24))
 
-  return diff > 0 ? diff : 1
+  return Math.max(1, diff + 1)
 })
 
 const calculatedTotal = computed(() => {
-  const rate = Number(selectedCarForBooking.value?.car_price_per_day) || 65
+  const rate = Number(selectedCarForBooking.value?.car_price_per_day) || 0
 
   return rate * calculatedDays.value
 })
@@ -270,7 +266,6 @@ const submitBooking = async () => {
       last_date: bookingForm.value.last_date,
       pickup_location: bookingForm.value.pickup_location,
       drop_location: bookingForm.value.drop_location,
-      total_price: calculatedTotal.value,
       note: bookingForm.value.note,
       purpose: bookingForm.value.note,
     }
@@ -451,7 +446,7 @@ const submitBooking = async () => {
                     {{ car.number_of_seats || 5 }} Seats
                   </span>
                   <span class="absolute top-3 end-3 px-3 py-1 rounded-full text-xs font-black bg-blue-600 text-white shadow-md shadow-blue-600/30">
-                    ${{ car.car_price_per_day || car.price_per_day || 65 }}/day
+                    ${{ car.car_price_per_day || car.price_per_day || 0 }}/day
                   </span>
                 </div>
 
@@ -626,7 +621,7 @@ const submitBooking = async () => {
           </div>
           <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
             <span class="text-slate-400 block text-[10px] uppercase font-semibold">License Number</span>
-            <span class="font-bold text-slate-900 dark:text-white font-mono text-xs">{{ selectedDriver?.license_number || 'VERIFIED-NP' }}</span>
+            <span class="font-bold text-slate-900 dark:text-white font-mono text-xs">{{ selectedDriver?.license_number || '—' }}</span>
           </div>
           <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 col-span-2">
             <span class="text-slate-400 block text-[10px] uppercase font-semibold">Direct Contact Phone</span>
@@ -635,7 +630,7 @@ const submitBooking = async () => {
               class="font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1.5 mt-0.5"
             >
               <i class="ri-phone-fill text-xs" />
-              <span>{{ selectedDriver?.phone || '+977-9800000000' }}</span>
+              <span>{{ selectedDriver?.phone || '—' }}</span>
             </a>
           </div>
         </div>
@@ -717,7 +712,7 @@ const submitBooking = async () => {
         <div class="grid grid-cols-2 gap-3 text-xs">
           <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
             <span class="text-slate-400 block text-[10px] uppercase font-semibold">Partner Code</span>
-            <span class="font-bold text-slate-900 dark:text-white font-mono text-xs truncate block">{{ selectedOwner?.unique_identifier || 'OWN-NET-01' }}</span>
+            <span class="font-bold text-slate-900 dark:text-white font-mono text-xs truncate block">{{ selectedOwner?.unique_identifier || '—' }}</span>
           </div>
           <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
             <span class="text-slate-400 block text-[10px] uppercase font-semibold">Contact Phone</span>
@@ -725,12 +720,12 @@ const submitBooking = async () => {
               :href="`tel:${selectedOwner?.contact_number || selectedOwner?.phone || ''}`"
               class="font-bold text-blue-600 dark:text-blue-400 hover:underline block truncate"
             >
-              {{ selectedOwner?.contact_number || selectedOwner?.phone || '+977-9811111111' }}
+              {{ selectedOwner?.contact_number || selectedOwner?.phone || '—' }}
             </a>
           </div>
           <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 col-span-2">
             <span class="text-slate-400 block text-[10px] uppercase font-semibold">Headquarters & Fleet Hub</span>
-            <span class="font-semibold text-slate-800 dark:text-slate-200 block mt-0.5">{{ selectedOwner?.address || 'Kathmandu Ring Road Hub, Nepal' }}</span>
+            <span class="font-semibold text-slate-800 dark:text-slate-200 block mt-0.5">{{ selectedOwner?.address || '—' }}</span>
           </div>
         </div>
 

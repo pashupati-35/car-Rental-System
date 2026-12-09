@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Car;
 use App\Services\BookingService;
 use App\Services\CarService;
 use Illuminate\Http\Request;
@@ -21,7 +22,7 @@ class DashboardController extends Controller
         $page = (int) $request->input('page', 1);
         $perPage = (int) $request->input('per_page', 12);
 
-        $cacheKey = "homepage_featured_cars_page_{$page}_per_{$perPage}";
+        $cacheKey = "homepage_public_fleet_page_{$page}_per_{$perPage}";
         $cars = Cache::remember($cacheKey, 300, function () use ($perPage) {
             return $this->carService->paginateCars([], $perPage);
         });
@@ -76,7 +77,7 @@ class DashboardController extends Controller
 
     public function view(Request $request, $id)
     {
-        $car = $this->carService->getCarDetails((int) $id);
+        $car = Car::query()->publicFleet()->findOrFail($id);
         $disabledDates = $this->bookingService->getDisabledDatesForCar((int) $id);
 
         if ($request->wantsJson()) {
@@ -97,7 +98,7 @@ class DashboardController extends Controller
 
     public function showCalendar(Request $request, $id = null)
     {
-        $bookings = $this->bookingService->getCalendarBookings($id ? (int) $id : null);
+        $bookings = $this->bookingService->getAvailabilityCalendar($id ? (int) $id : null);
         $cars = $this->carService->getCalendarCars();
 
         return Inertia::render('Calendar', [
@@ -109,7 +110,8 @@ class DashboardController extends Controller
 
     public function getBookingDates($id)
     {
-        $dates = $this->bookingService->getActiveBookingDates((int) $id);
+        $car = Car::query()->rentable()->findOrFail($id);
+        $dates = $this->bookingService->getActiveBookingDates($car->id);
 
         return response()->json([
             'status' => 'success',

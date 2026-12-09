@@ -2,50 +2,53 @@
 
 namespace App\Services;
 
-use App\DTOs\PaymentDTO;
 use App\Models\BookingCar;
+use App\Models\Car;
 use App\Models\Payment;
-use App\Repositories\BookingRepositoryInterface;
 use App\Repositories\PaymentRepositoryInterface;
 use App\Services\Admin\AdminCountCacheService;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class PaymentService
 {
     public function __construct(
         private PaymentRepositoryInterface $paymentRepository,
-        private ?BookingRepositoryInterface $bookingRepository = null,
+        private BookingService $bookings,
     ) {}
 
-    public function getPaymentForm(int $bookingId): ?BookingCar
+    public function completeDemoCheckout(int $customerId, int $bookingId): Payment
     {
-        return $this->bookingRepository ? $this->bookingRepository->findOrFail($bookingId) : BookingCar::findOrFail($bookingId);
-    }
+        abort_unless(config('finance.demo_checkout'), 403, 'Online checkout is unavailable.');
 
-    public function processPayment(PaymentDTO $dto): Payment
-    {
-        $booking = $this->bookingRepository ? $this->bookingRepository->findOrFail($dto->booking_id) : BookingCar::findOrFail($dto->booking_id);
+        $payment = DB::transaction(function () use ($customerId, $bookingId) {
+            $booking = BookingCar::where('customer_id', $customerId)->lockForUpdate()->findOrFail($bookingId);
+            $reference = 'demo:'.$booking->id;
+            $existingPayment = Payment::where('source', Payment::SOURCE_DEMO)->where('reference', $reference)->first();
+            if ($existingPayment) {
+                return $existingPayment;
+            }
 
-        $payment = $this->paymentRepository->createPayment([
-            'booking_id' => $booking->id,
-            'customer_id' => $dto->customer_id,
-            'car_id' => $booking->car_id,
-            'amount' => $booking->total_price,
-            'cvv' => $dto->cvv,
-            'status' => 'completed',
-        ]);
+            Car::query()->rentable()->lockForUpdate()->findOrFail($booking->car_id);
+            $this->bookings->ensureOpenHold($booking);
+            $this->bookings->ensureAvailable($booking);
 
-        $booking->status = 'booked';
-        $booking->save();
+            $payment = $this->paymentRepository->createPayment([
+                'booking_id' => $booking->id,
+                'customer_id' => $customerId,
+                'car_id' => $booking->car_id,
+                'amount' => $booking->total_price,
+                'source' => Payment::SOURCE_DEMO,
+                'reference' => $reference,
+            ]);
+            $booking->update(['status' => 'booked']);
 
+            return $payment;
+        }, 3);
         AdminCountCacheService::clear();
 
         return $payment;
-    }
-
-    public function getConfirmation(int $bookingId): ?BookingCar
-    {
-        return $this->bookingRepository ? $this->bookingRepository->findOrFail($bookingId) : BookingCar::findOrFail($bookingId);
     }
 
     public function getByBooking(int $bookingId): ?Payment
@@ -60,12 +63,23 @@ class PaymentService
 
     public function recordCustomerPayment(int $customerId, array $data): Payment
     {
-        $data['customer_id'] = $customerId;
-        $data['card_number'] = $data['card_number'] ?? '4242424242424242';
-        $data['expiry_date'] = $data['expiry_date'] ?? '12/28';
-        $data['cvv'] = '123';
+        $payment = DB::transaction(function () use ($customerId, $data) {
+            if (! empty($data['booking_id'])) {
+                $booking = BookingCar::where('customer_id', $customerId)
+                    ->lockForUpdate()
+                    ->findOrFail($data['booking_id']);
+                if (! empty($data['car_id']) && (int) $data['car_id'] !== (int) $booking->car_id) {
+                    throw ValidationException::withMessages(['car_id' => 'Select the vehicle assigned to this booking.']);
+                }
+                $data['car_id'] = $booking->car_id;
+            }
 
-        $payment = $this->paymentRepository->createPayment($data);
+            return $this->paymentRepository->createPayment([
+                ...$data,
+                'customer_id' => $customerId,
+                'source' => Payment::SOURCE_MANUAL,
+            ]);
+        }, 3);
         AdminCountCacheService::clear();
 
         return $payment;
@@ -73,6 +87,8 @@ class PaymentService
 
     public function deleteCustomerPayment(int $customerId, int $paymentId): bool
     {
+        $payment = Payment::where('customer_id', $customerId)->findOrFail($paymentId);
+        abort_if($payment->source === Payment::SOURCE_DEMO, 422, 'Demo entries remain in the payment history.');
         $result = $this->paymentRepository->deleteCustomerPayment($customerId, $paymentId);
         AdminCountCacheService::clear();
 

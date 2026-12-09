@@ -8,6 +8,7 @@ use App\Models\Car;
 use App\Models\Customer;
 use App\Models\Driver;
 use App\Models\Owner;
+use App\Models\Payment;
 
 class AdminApiController extends Controller
 {
@@ -24,7 +25,7 @@ class AdminApiController extends Controller
                 'totalCustomers' => Customer::count(),
                 'totalDrivers' => Driver::count(),
                 'totalBookings' => BookingCar::count(),
-                'totalRevenue' => BookingCar::where('status', 'confirm')->sum('total_price') ?: 0,
+                'totalRevenue' => Payment::where('source', Payment::SOURCE_MANUAL)->sum('amount') ?: 0,
                 'pendingVerifications' => Car::where('status', 'pending')->count(),
             ],
         ]);

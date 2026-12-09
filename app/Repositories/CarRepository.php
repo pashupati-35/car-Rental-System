@@ -44,9 +44,7 @@ class CarRepository extends BaseRepository implements CarRepositoryInterface
     public function getFeaturedCars()
     {
         return $this->model
-            ->with(['owner:id,full_name,contact_number', 'driver:id,name,phone,license_number,experience_years,photo,status'])
-            ->where('status', 'verified')
-            ->where('available', 'yes')
+            ->publicFleet()
             ->latest()
             ->get();
     }
@@ -59,8 +57,7 @@ class CarRepository extends BaseRepository implements CarRepositoryInterface
         $sortBy = $filters['sort_by'] ?? 'latest';
 
         $query = $this->model
-            ->with(['owner:id,full_name,contact_number', 'driver:id,name,phone,license_number,experience_years,photo,status'])
-            ->where('status', 'verified');
+            ->publicFleet();
 
         if (filled($search)) {
             $query->where(function ($q) use ($search) {
@@ -93,18 +90,14 @@ class CarRepository extends BaseRepository implements CarRepositoryInterface
     {
         return $this->model
             ->select('id', 'car_name', 'car_model', 'car_number', 'car_price_per_day', 'car_photo')
-            ->whereIn('status', ['verified', 'available'])
+            ->rentable()
             ->get();
     }
 
     public function getCarDetails(int $id)
     {
         return $this->model
-            ->with([
-                'owner:id,full_name,contact_number,email,address',
-                'driver:id,name,phone,email,license_number,experience_years,photo,license_photo,status',
-            ])
-            ->findOrFail($id);
+            ->with(['owner', 'driver'])->findOrFail($id);
     }
 
     public function getAdminPaginatedCars(array $filters = [], int $perPage = 10): LengthAwarePaginator
@@ -230,4 +223,3 @@ class CarRepository extends BaseRepository implements CarRepositoryInterface
         return $this->model->select('id', 'car_name', 'car_model', 'car_number', 'car_price_per_day')->get();
     }
 }
-

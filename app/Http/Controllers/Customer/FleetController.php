@@ -61,7 +61,7 @@ class FleetController extends Controller
     public function calendar(Request $request)
     {
         $cars = $this->carService->getCustomerCalendarCars();
-        $bookings = $this->bookingService->getCustomerCalendarBookings();
+        $bookings = $this->bookingService->getAvailabilityCalendar();
 
         return Inertia::render('customer/Calendar', [
             'cars' => $cars,

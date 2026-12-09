@@ -18,7 +18,7 @@ class BookingRepository extends BaseRepository implements BookingRepositoryInter
     {
         return $this->model
             ->where('car_id', $carId)
-            ->whereIn('status', ['booked', 'reserved', 'confirm', 'confirmed'])
+            ->blocking()
             ->get();
     }
 
@@ -57,7 +57,7 @@ class BookingRepository extends BaseRepository implements BookingRepositoryInter
     {
         return $this->model
             ->where('car_id', $carId)
-            ->whereIn('status', ['confirm', 'confirmed', 'booked', 'reserved', 'pending'])
+            ->blocking()
             ->select('id', 'car_id', 'pick_up_date', 'last_date', 'status')
             ->get();
     }
@@ -69,7 +69,7 @@ class BookingRepository extends BaseRepository implements BookingRepositoryInter
                 'car:id,car_name,car_model,car_number,car_photo',
                 'customer:id,name,email,phone_number',
             ])
-            ->whereIn('status', ['confirm', 'confirmed', 'booked', 'reserved', 'pending']);
+            ->blocking();
 
         if ($carId) {
             $query->where('car_id', $carId);
@@ -82,7 +82,7 @@ class BookingRepository extends BaseRepository implements BookingRepositoryInter
     {
         return $this->model
             ->where('car_id', $carId)
-            ->whereIn('status', ['confirm', 'confirmed', 'booked', 'reserved', 'pending'])
+            ->blocking()
             ->select('pick_up_date', 'last_date')
             ->get();
     }
@@ -96,9 +96,9 @@ class BookingRepository extends BaseRepository implements BookingRepositoryInter
 
         if (filled($status) && $status !== 'all') {
             if ($status === 'confirmed' || $status === 'confirm') {
-                $query->whereIn('status', ['confirm', 'confirmed']);
+                $query->whereIn('status', BookingCar::CONFIRMED_STATUSES);
             } elseif ($status === 'cancelled' || $status === 'cancel') {
-                $query->whereIn('status', ['cancel', 'cancelled']);
+                $query->whereIn('status', BookingCar::CANCELED_STATUSES);
             } else {
                 $query->where('status', $status);
             }
@@ -126,9 +126,9 @@ class BookingRepository extends BaseRepository implements BookingRepositoryInter
     {
         return [
             'all' => $this->model->count(),
-            'pending' => $this->model->where('status', 'pending')->count(),
-            'confirm' => $this->model->whereIn('status', ['confirm', 'confirmed', 'completed'])->count(),
-            'cancel' => $this->model->whereIn('status', ['cancel', 'cancelled'])->count(),
+            'pending' => $this->model->whereIn('status', BookingCar::HOLD_STATUSES)->count(),
+            'confirm' => $this->model->whereIn('status', BookingCar::CONFIRMED_STATUSES)->count(),
+            'cancel' => $this->model->whereIn('status', BookingCar::CANCELED_STATUSES)->count(),
         ];
     }
 
@@ -208,17 +208,17 @@ class BookingRepository extends BaseRepository implements BookingRepositoryInter
 
     public function getTotalRevenue(): float
     {
-        return (float) ($this->model->whereIn('status', ['confirm', 'confirmed', 'completed'])->sum('total_price') ?: 0);
+        return (float) ($this->model->whereIn('status', BookingCar::CONFIRMED_STATUSES)->sum('total_price') ?: 0);
     }
 
     public function getConfirmedBookingsCount(): int
     {
-        return $this->model->whereIn('status', ['confirm', 'confirmed', 'completed'])->count();
+        return $this->model->whereIn('status', BookingCar::CONFIRMED_STATUSES)->count();
     }
 
     public function getPendingBookingsCount(): int
     {
-        return $this->model->where('status', 'pending')->count();
+        return $this->model->whereIn('status', BookingCar::HOLD_STATUSES)->count();
     }
 
     public function getBookingsByCarIds(array $carIds): Collection

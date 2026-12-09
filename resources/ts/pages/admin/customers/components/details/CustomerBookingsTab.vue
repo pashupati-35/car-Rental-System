@@ -73,7 +73,7 @@ const emit = defineEmits<{
             </div>
 
             <span
-              :class="b.status === 'confirm' || b.status === 'confirmed' || b.status === 'completed' ? 'bg-emerald-50 text-emerald-700' : b.status === 'pending' ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'"
+              :class="['confirm', 'confirmed', 'booked', 'completed'].includes(b.status || '') ? 'bg-emerald-50 text-emerald-700' : ['pending', 'reserved'].includes(b.status || '') ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'"
               class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider"
             >
               {{ b.status }}
@@ -190,7 +190,7 @@ const emit = defineEmits<{
 
               <td class="py-4 px-5">
                 <span
-                  :class="b.status === 'confirm' || b.status === 'confirmed' || b.status === 'completed' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : b.status === 'pending' ? 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300'"
+                  :class="['confirm', 'confirmed', 'booked', 'completed'].includes(b.status || '') ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : ['pending', 'reserved'].includes(b.status || '') ? 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300'"
                   class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider inline-block"
                 >
                   {{ b.status }}

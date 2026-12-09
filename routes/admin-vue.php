@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Admin\AdminPageController;
+use App\Http\Controllers\Admin\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\Admin\FinanceController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -15,7 +17,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::group(['middleware' => ['admin'], 'prefix' => 'admin'], function ($route) {
     // Dashboard
-    $route->get('dashboard', [AdminPageController::class, 'dashboard'])->name('admin.dashboard');
+    $route->get('dashboard', [AuthenticatedSessionController::class, 'dashboard'])->name('admin.dashboard');
 
     // Fleet Cars
     $route->get('cars', [AdminPageController::class, 'cars'])->name('admin.cars.index');
@@ -26,6 +28,9 @@ Route::group(['middleware' => ['admin'], 'prefix' => 'admin'], function ($route)
 
     // Booked Cars / Reservations
     $route->get('booked-cars', [AdminPageController::class, 'bookings'])->name('admin.booked-cars');
+
+    $route->get('finance', [FinanceController::class, 'index'])->name('admin.finance.index');
+    $route->get('finance/invoices/{id}', [FinanceController::class, 'invoice'])->whereNumber('id')->name('admin.finance.invoice');
 
     // Fleet Owners
     $route->get('owners', [AdminPageController::class, 'owners'])->name('admin.owners');

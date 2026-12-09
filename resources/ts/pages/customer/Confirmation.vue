@@ -9,7 +9,7 @@ defineProps<{
 
 <template>
   <FrontendLayout>
-    <Head title="Payment Confirmation" />
+    <Head title="Reservation Summary" />
 
     <div class="max-w-xl mx-auto px-4 sm:px-6 py-16 sm:py-24 text-center">
       <div class="bg-white dark:bg-gray-900 rounded-3xl border border-gray-200/80 dark:border-gray-800 shadow-xl p-8 sm:p-10 space-y-6">
@@ -19,12 +19,16 @@ defineProps<{
 
         <div>
           <h1 class="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white">
-            Payment Confirmation
+            Reservation Summary
           </h1>
           <p class="text-sm text-gray-600 dark:text-gray-300 mt-2">
-            Your payment for booking ID <span class="font-mono font-bold text-gray-900 dark:text-white">#{{ booking?.id }}</span> was completed successfully!
+            Booking <span class="font-mono font-bold text-gray-900 dark:text-white">#{{ booking?.id }}</span>
           </p>
         </div>
+
+        <p v-if="booking.payment?.source === 'demo'" class="text-sm text-gray-600 dark:text-gray-300">
+          Demo checkout completed. No payment was collected.
+        </p>
 
         <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-700/60 text-xs text-left space-y-2">
           <div class="flex justify-between">
@@ -34,7 +38,7 @@ defineProps<{
             </span>
           </div>
           <div class="flex justify-between">
-            <span class="text-gray-400">Total Paid:</span>
+            <span class="text-gray-400">Rental total</span>
             <span class="font-bold text-emerald-600 dark:text-emerald-400">
               ${{ booking?.total_price }}
             </span>
@@ -42,7 +46,7 @@ defineProps<{
           <div class="flex justify-between">
             <span class="text-gray-400">Status:</span>
             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500 text-white">
-              {{ booking?.status || 'Confirmed' }}
+              {{ booking.status }}
             </span>
           </div>
         </div>

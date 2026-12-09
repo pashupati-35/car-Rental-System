@@ -5,20 +5,22 @@ namespace App\Services;
 use App\DTOs\BookingDTO;
 use App\Mail\Admin\BookingStatusNotificationMail;
 use App\Models\BookingCar;
+use App\Models\Car;
+use App\Models\Payment;
 use App\Repositories\BookingRepositoryInterface;
-use App\Repositories\CarRepositoryInterface;
 use App\Services\Admin\AdminCountCacheService;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
 
 class BookingService
 {
     public function __construct(
         private BookingRepositoryInterface $bookingRepository,
-        private CarRepositoryInterface $carRepository,
     ) {}
 
     public function getBookedAndReservedDates(int $carId): array
@@ -32,9 +34,9 @@ class BookingService
             $end = Carbon::parse($booking->last_date);
 
             while ($start <= $end) {
-                if ($booking->status === 'booked') {
+                if (in_array($booking->status, BookingCar::CONFIRMED_STATUSES, true)) {
                     $bookedDates[] = $start->format('Y-m-d');
-                } elseif ($booking->status === 'reserved') {
+                } elseif (in_array($booking->status, BookingCar::HOLD_STATUSES, true)) {
                     $reservedDates[] = $start->format('Y-m-d');
                 }
                 $start->addDay();
@@ -42,140 +44,72 @@ class BookingService
         }
 
         return [
-            'booked' => array_unique($bookedDates),
-            'reserved' => array_unique($reservedDates),
+            'booked' => array_values(array_unique($bookedDates)),
+            'reserved' => array_values(array_unique($reservedDates)),
         ];
     }
 
-    public function hasDateConflict(int $carId, \DateTimeInterface|string|null $startDate, \DateTimeInterface|string|null $endDate): bool
+    public function hasDateConflict(int $carId, string $startDate, string $endDate, ?int $exceptId = null): bool
     {
-        if (! $startDate || ! $endDate) {
-            return false;
-        }
+        $query = BookingCar::query()->blocking()
+            ->where('car_id', $carId)
+            ->where('pick_up_date', '<=', $endDate)
+            ->where('last_date', '>=', $startDate)
+            ->when($exceptId, fn ($query) => $query->whereKeyNot($exceptId));
 
-        $start = Carbon::parse($startDate);
-        $end = Carbon::parse($endDate);
-
-        $existingBookings = $this->bookingRepository->getBookingsForCar($carId);
-
-        foreach ($existingBookings as $booking) {
-            if ($this->datesOverlap(
-                $start,
-                $end,
-                Carbon::parse($booking->pick_up_date),
-                Carbon::parse($booking->last_date)
-            )) {
-                return true;
-            }
-        }
-
-        return false;
+        return DB::transactionLevel() > 0
+            ? $query->lockForUpdate()->first(['id']) !== null
+            : $query->exists();
     }
 
-    public function datesOverlap(Carbon $start1, Carbon $end1, Carbon $start2, Carbon $end2): bool
+    public function quote(Car $car, string $startDate, string $endDate): array
     {
-        return $start1 <= $end2 && $end1 >= $start2;
+        $days = (int) Carbon::parse($startDate)->diffInDays(Carbon::parse($endDate)) + 1;
+
+        return [
+            'days' => $days,
+            'price_per_day' => (float) $car->car_price_per_day,
+            'total_price' => round($days * $car->car_price_per_day, 2),
+        ];
     }
 
-    public function calculateTotalPrice(int $carId, \DateTimeInterface|string|null $startDate, \DateTimeInterface|string|null $endDate, float $distanceTraveled = 0): float
+    public function reserveCar(BookingDTO $dto): BookingCar
     {
-        $car = $this->carRepository->findOrFail($carId);
+        $booking = DB::transaction(function () use ($dto) {
+            $car = Car::query()->rentable()->lockForUpdate()->findOrFail($dto->car_id);
+            $data = $dto->toArray();
+            $data['status'] = 'reserved';
+            $data['total_price'] = $this->quote($car, $data['pick_up_date'], $data['last_date'])['total_price'];
+            $this->ensureAvailable(new BookingCar($data));
 
-        if (! $startDate || ! $endDate) {
-            return (float) $car->car_price_per_day;
-        }
-
-        $start = Carbon::parse($startDate);
-        $end = Carbon::parse($endDate);
-
-        $days = $start->diffInDays($end) + 1;
-
-        return $days > 0
-            ? $days * $car->car_price_per_day
-            : ($distanceTraveled > 0 ? $distanceTraveled * $car->car_price_per_km : 0);
-    }
-
-    public function createReservation(BookingDTO $dto): BookingCar
-    {
-        $booking = $this->bookingRepository->create([
-            'pickup_location' => $dto->pickup_location,
-            'drop_location' => $dto->drop_location,
-            'pick_up_date' => $dto->pick_up_date?->format('Y-m-d'),
-            'last_date' => $dto->last_date?->format('Y-m-d'),
-            'total_price' => $dto->total_price,
-            'status' => 'reserved',
-            'car_id' => $dto->car_id,
-            'customer_id' => $dto->customer_id,
-            'purpose' => $dto->purpose,
-            'other_purpose' => $dto->other_purpose,
-        ]);
+            return $this->bookingRepository->createBooking($data);
+        }, 3);
 
         AdminCountCacheService::clear();
 
         return $booking;
     }
 
-    public function reserveCar(BookingDTO $dto, float $distanceTraveled = 0): ?BookingCar
+    public function ensureAvailable(BookingCar $booking, bool $lockVehicle = false): void
     {
-        if ($this->hasDateConflict($dto->car_id, $dto->pick_up_date, $dto->last_date)) {
-            return null;
+        if (! $booking->car_id || ! $booking->pick_up_date || ! $booking->last_date) {
+            throw ValidationException::withMessages(['booking' => 'A vehicle and both rental dates are required.']);
         }
 
-        $totalPrice = $this->calculateTotalPrice($dto->car_id, $dto->pick_up_date, $dto->last_date, $distanceTraveled);
+        if ($lockVehicle) {
+            Car::query()->lockForUpdate()->findOrFail($booking->car_id);
+        }
 
-        $booking = $this->bookingRepository->create([
-            'pickup_location' => $dto->pickup_location,
-            'drop_location' => $dto->drop_location,
-            'pick_up_date' => $dto->pick_up_date?->format('Y-m-d'),
-            'last_date' => $dto->last_date?->format('Y-m-d'),
-            'total_price' => $totalPrice,
-            'status' => 'reserved',
-            'car_id' => $dto->car_id,
-            'customer_id' => $dto->customer_id,
-            'purpose' => $dto->purpose,
-            'other_purpose' => $dto->other_purpose,
-        ]);
-
-        AdminCountCacheService::clear();
-
-        return $booking;
+        $start = $booking->pick_up_date->toDateString();
+        $end = $booking->last_date->toDateString();
+        if ($end < $start || $this->hasDateConflict($booking->car_id, $start, $end, $booking->id)) {
+            throw ValidationException::withMessages(['booking' => 'The selected dates are invalid or already reserved.']);
+        }
     }
 
     public function getOwnerBookings(int $ownerId): Collection
     {
         return $this->bookingRepository->getByOwner($ownerId);
-    }
-
-    public function confirmBooking(int $bookingId, int $ownerId): BookingCar
-    {
-        $booking = $this->bookingRepository->findOrFail($bookingId);
-
-        if ($booking->car->owner_id !== $ownerId) {
-            abort(403, 'Unauthorized action.');
-        }
-
-        $booking->status = 'booked';
-        $booking->save();
-
-        AdminCountCacheService::clear();
-
-        return $booking;
-    }
-
-    public function cancelBookingByOwner(int $bookingId, int $ownerId): BookingCar
-    {
-        $booking = $this->bookingRepository->findOrFail($bookingId);
-
-        if ($booking->car->owner_id !== $ownerId) {
-            abort(403, 'Unauthorized action.');
-        }
-
-        $booking->status = 'canceled';
-        $booking->save();
-
-        AdminCountCacheService::clear();
-
-        return $booking;
     }
 
     public function getCustomerBookings(int $customerId): Collection
@@ -195,34 +129,44 @@ class BookingService
 
     public function cancelBookingByCustomer(int $bookingId, int $customerId): BookingCar
     {
-        $booking = $this->bookingRepository->findOrFail($bookingId);
+        $booking = DB::transaction(function () use ($bookingId, $customerId) {
+            $booking = BookingCar::where('customer_id', $customerId)->lockForUpdate()->findOrFail($bookingId);
+            if (in_array($booking->status, [...BookingCar::CANCELED_STATUSES, 'completed'], true)) {
+                throw ValidationException::withMessages(['booking' => 'This booking cannot be canceled.']);
+            }
 
-        if ($booking->customer_id !== $customerId) {
-            abort(403, 'You can only cancel your own bookings.');
-        }
+            $booking->update(['status' => 'cancelled']);
 
-        if ($booking->status === 'cancel') {
-            throw new \RuntimeException('This booking cannot be canceled.');
-        }
-
-        $booking->status = 'cancel';
-        $booking->save();
-
+            return $booking;
+        }, 3);
         AdminCountCacheService::clear();
 
         return $booking;
     }
 
-    public function processPayment(int $bookingId): BookingCar
+    public function getCustomerBooking(int $customerId, int $bookingId): BookingCar
     {
-        $booking = $this->bookingRepository->findOrFail($bookingId);
+        return BookingCar::with(['car', 'payment'])
+            ->where('customer_id', $customerId)
+            ->findOrFail($bookingId);
+    }
 
-        $booking->status = 'booked';
-        $booking->save();
-
-        AdminCountCacheService::clear();
-
-        return $booking;
+    public function getAvailabilityCalendar(?int $carId = null): Collection
+    {
+        return BookingCar::with('car:id,car_name,car_model,car_photo')
+            ->whereHas('car', fn ($query) => $query->rentable())
+            ->blocking()
+            ->when($carId, fn ($query) => $query->where('car_id', $carId))
+            ->whereNotNull('pick_up_date')->whereNotNull('last_date')
+            ->get(['id', 'car_id', 'pick_up_date', 'last_date', 'status'])
+            ->map(fn (BookingCar $booking) => [
+                'id' => $booking->id,
+                'car_id' => $booking->car_id,
+                'car' => $booking->car,
+                'pick_up_date' => $booking->pick_up_date?->toDateString(),
+                'last_date' => $booking->last_date?->toDateString(),
+                'status' => $booking->status,
+            ]);
     }
 
     public function getDisabledDatesForCar(int $carId): array
@@ -288,7 +232,7 @@ class BookingService
 
     public function confirmAdminBookingAndNotify(int $id): BookingCar
     {
-        $booking = $this->bookingRepository->confirmBooking($id);
+        $booking = $this->confirmRental($id);
 
         $recipientEmail = $booking->customer->email ?? $booking->email ?? null;
         if (filled($recipientEmail)) {
@@ -332,8 +276,7 @@ class BookingService
 
     public function createCustomerBooking(int $customerId, array $data): BookingCar
     {
-        $data['customer_id'] = $customerId;
-        $booking = $this->bookingRepository->createBooking($data);
+        $booking = $this->saveCustomerBooking(new BookingCar(['customer_id' => $customerId]), $data);
         AdminCountCacheService::clear();
 
         return $booking;
@@ -341,18 +284,39 @@ class BookingService
 
     public function updateCustomerBooking(int $customerId, int $bookingId, array $data): BookingCar
     {
-        $booking = $this->bookingRepository->updateBooking($bookingId, $data);
+        $booking = $this->saveCustomerBooking($this->getCustomerBooking($customerId, $bookingId), $data);
         AdminCountCacheService::clear();
 
         return $booking;
     }
 
+    private function saveCustomerBooking(BookingCar $booking, array $data): BookingCar
+    {
+        return DB::transaction(function () use ($booking, $data) {
+            $booking = $booking->exists
+                ? BookingCar::where('customer_id', $booking->customer_id)->lockForUpdate()->findOrFail($booking->id)
+                : $booking;
+            $booking->fill($data);
+            $booking->status ??= 'pending';
+            $booking->total_price ??= 0;
+            if ($booking->exists && $booking->isDirty(['car_id', 'pick_up_date', 'last_date', 'total_price'])
+                && $booking->payments()->where('source', Payment::SOURCE_MANUAL)->exists()) {
+                throw ValidationException::withMessages(['booking' => 'Rental dates, vehicle, and total cannot change while recorded payments are attached.']);
+            }
+
+            if (in_array($booking->status, [...BookingCar::HOLD_STATUSES, ...BookingCar::CONFIRMED_STATUSES], true)) {
+                $this->ensureAvailable($booking, lockVehicle: true);
+            }
+
+            $booking->save();
+
+            return $booking;
+        }, 3);
+    }
+
     public function deleteCustomerBooking(int $customerId, int $bookingId): bool
     {
-        $result = $this->bookingRepository->deleteBooking($bookingId);
-        AdminCountCacheService::clear();
-
-        return $result;
+        return $this->deleteBooking($this->getCustomerBooking($customerId, $bookingId)->id);
     }
 
     public function getRecentBookings(int $perPage = 8): LengthAwarePaginator
@@ -387,7 +351,7 @@ class BookingService
 
     public function getOwnerPaginatedBookings(int $ownerId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        $carIds = \App\Models\Car::where('owner_id', $ownerId)->pluck('id')->toArray();
+        $carIds = Car::where('owner_id', $ownerId)->pluck('id')->toArray();
         $status = $filters['status'] ?? 'all';
         $search = $filters['search'] ?? null;
 
@@ -398,7 +362,13 @@ class BookingService
         ])->whereIn('car_id', $carIds);
 
         if (! empty($status) && $status !== 'all') {
-            $query->where('status', $status);
+            $statuses = match ($status) {
+                'pending' => BookingCar::HOLD_STATUSES,
+                'confirmed' => array_diff(BookingCar::CONFIRMED_STATUSES, ['completed']),
+                'cancelled' => BookingCar::CANCELED_STATUSES,
+                default => [$status],
+            };
+            $query->whereIn('status', $statuses);
         }
 
         if (! empty($search)) {
@@ -423,31 +393,54 @@ class BookingService
 
     public function getOwnerBookingStatusCounts(int $ownerId): array
     {
-        $carIds = \App\Models\Car::where('owner_id', $ownerId)->pluck('id')->toArray();
+        $carIds = Car::where('owner_id', $ownerId)->pluck('id')->toArray();
 
         return [
             'all' => empty($carIds) ? 0 : BookingCar::whereIn('car_id', $carIds)->count(),
-            'pending' => empty($carIds) ? 0 : BookingCar::whereIn('car_id', $carIds)->where('status', 'pending')->count(),
-            'confirmed' => empty($carIds) ? 0 : BookingCar::whereIn('car_id', $carIds)->where('status', 'confirmed')->count(),
+            'pending' => empty($carIds) ? 0 : BookingCar::whereIn('car_id', $carIds)->whereIn('status', BookingCar::HOLD_STATUSES)->count(),
+            'confirmed' => empty($carIds) ? 0 : BookingCar::whereIn('car_id', $carIds)->whereIn('status', array_diff(BookingCar::CONFIRMED_STATUSES, ['completed']))->count(),
             'completed' => empty($carIds) ? 0 : BookingCar::whereIn('car_id', $carIds)->where('status', 'completed')->count(),
-            'cancelled' => empty($carIds) ? 0 : BookingCar::whereIn('car_id', $carIds)->where('status', 'cancelled')->count(),
+            'cancelled' => empty($carIds) ? 0 : BookingCar::whereIn('car_id', $carIds)->whereIn('status', BookingCar::CANCELED_STATUSES)->count(),
         ];
     }
 
     public function confirmOwnerBooking(int $ownerId, int $bookingId): BookingCar
     {
-        $carIds = \App\Models\Car::where('owner_id', $ownerId)->pluck('id')->toArray();
-        $booking = BookingCar::whereIn('car_id', $carIds)->findOrFail($bookingId);
-        $booking->status = 'confirmed';
-        $booking->save();
+        return $this->confirmRental($bookingId, $ownerId);
+    }
+
+    private function confirmRental(int $bookingId, ?int $ownerId = null): BookingCar
+    {
+        $booking = DB::transaction(function () use ($bookingId, $ownerId) {
+            $booking = BookingCar::query()->lockForUpdate()->findOrFail($bookingId);
+            $car = Car::query()->lockForUpdate()->findOrFail($booking->car_id);
+            abort_if($ownerId !== null && (int) $car->owner_id !== $ownerId, 404);
+            if (in_array($booking->status, BookingCar::CONFIRMED_STATUSES, true)) {
+                return $booking;
+            }
+
+            $this->ensureOpenHold($booking);
+            $this->ensureAvailable($booking);
+            $booking->update(['status' => 'confirmed']);
+
+            return $booking;
+        }, 3);
         AdminCountCacheService::clear();
 
         return $booking;
     }
 
+    public function ensureOpenHold(BookingCar $booking): void
+    {
+        if (! in_array($booking->status, BookingCar::HOLD_STATUSES, true)
+            || ! $booking->created_at?->isAfter(now()->subHours(2))) {
+            throw ValidationException::withMessages(['booking' => 'This reservation is no longer open.']);
+        }
+    }
+
     public function cancelOwnerBooking(int $ownerId, int $bookingId): BookingCar
     {
-        $carIds = \App\Models\Car::where('owner_id', $ownerId)->pluck('id')->toArray();
+        $carIds = Car::where('owner_id', $ownerId)->pluck('id')->toArray();
         $booking = BookingCar::whereIn('car_id', $carIds)->findOrFail($bookingId);
         $booking->status = 'cancelled';
         $booking->save();
@@ -458,7 +451,7 @@ class BookingService
 
     public function getOwnerCalendarData(int $ownerId, ?int $carId = null): array
     {
-        $cars = \App\Models\Car::where('owner_id', $ownerId)
+        $cars = Car::where('owner_id', $ownerId)
             ->select(['id', 'car_name', 'car_model', 'car_number', 'car_price_per_day', 'car_photo', 'status', 'available'])
             ->get();
 
@@ -473,7 +466,7 @@ class BookingService
             'customer:id,first_name,last_name,name,email,mobile,phone_number',
         ])
             ->whereIn('car_id', $carIds)
-            ->whereIn('status', ['confirmed', 'pending', 'completed']);
+            ->blocking();
 
         if ($selectedCarId) {
             $bookingsQuery->where('car_id', $selectedCarId);
@@ -500,23 +493,15 @@ class BookingService
         ];
     }
 
-    public function getCustomerCalendarBookings(): Collection
-    {
-        return BookingCar::with(['car.driver', 'car.owner'])
-            ->whereIn('status', ['confirm', 'booked', 'pending'])
-            ->orderBy('pick_up_date', 'asc')
-            ->get();
-    }
-
     public function getBookedRangesForCar(int $carId): Collection
     {
         return BookingCar::where('car_id', $carId)
-            ->whereIn('status', ['confirm', 'booked', 'pending', 'reserved'])
+            ->blocking()
             ->get(['pick_up_date', 'last_date', 'status'])
             ->map(function ($b) {
                 return [
-                    'start' => substr($b->pick_up_date, 0, 10),
-                    'end' => substr($b->last_date, 0, 10),
+                    'start' => $b->pick_up_date?->toDateString(),
+                    'end' => $b->last_date?->toDateString(),
                     'status' => $b->status,
                 ];
             });

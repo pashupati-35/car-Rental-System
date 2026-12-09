@@ -6,8 +6,7 @@ interface PaymentFormData {
   booking_id: number | string
   car_id: number | string
   amount: number | string
-  card_number: string
-  expiry_date: string
+  reference: string
 }
 
 const props = defineProps<{
@@ -26,10 +25,7 @@ const paymentForm = defineModel<PaymentFormData>('paymentForm', { required: true
 
 const onBookingSelect = () => {
   const b = props.bookings.find((item: CustomerBookingItem) => item.id === Number(paymentForm.value.booking_id))
-  if (b) {
-    paymentForm.value.car_id = b.car_id
-    paymentForm.value.amount = b.total_price
-  }
+  paymentForm.value.car_id = b?.car_id ?? ''
 }
 </script>
 
@@ -63,18 +59,16 @@ const onBookingSelect = () => {
         @submit.prevent="emit('save')"
       >
         <div>
-          <label class="block font-bold mb-1 text-slate-700 dark:text-slate-300">Link to Rental Booking *</label>
+          <label class="block font-bold mb-1 text-slate-700 dark:text-slate-300">Link to rental booking</label>
           <select
             v-model="paymentForm.booking_id"
-            required
             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-medium"
             @change="onBookingSelect"
           >
             <option
               value=""
-              disabled
             >
-              Select booking order...
+              Unallocated payment
             </option>
             <option
               v-for="b in bookings"
@@ -92,31 +86,18 @@ const onBookingSelect = () => {
             v-model="paymentForm.amount"
             type="number"
             step="0.01"
+            min="0.01"
             required
             placeholder="150.00"
             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono font-bold"
           >
         </div>
 
-        <div class="grid grid-cols-2 gap-4">
-          <div>
-            <label class="block font-bold mb-1 text-slate-700 dark:text-slate-300">Card Number (Last 4 Digits)</label>
-            <input
-              v-model="paymentForm.card_number"
-              type="text"
-              placeholder="•••• 4242"
-              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
-            >
-          </div>
-          <div>
-            <label class="block font-bold mb-1 text-slate-700 dark:text-slate-300">Card Expiry</label>
-            <input
-              v-model="paymentForm.expiry_date"
-              type="text"
-              placeholder="12/28"
-              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
-            >
-          </div>
+        <div>
+          <label for="payment-reference" class="block font-bold mb-1 text-slate-700 dark:text-slate-300">Payment reference</label>
+          <input id="payment-reference" v-model="paymentForm.reference" type="text" maxlength="100"
+            placeholder="Bank transfer or receipt reference"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
         </div>
 
         <div class="flex justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">

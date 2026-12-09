@@ -274,10 +274,10 @@ const cancelBooking = (id: number) => {
                 <td class="py-4 px-5">
                   <span
                     :class="{
-                      'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800': b.status === 'confirmed',
+                      'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800': ['confirm', 'confirmed', 'booked'].includes(b.status || ''),
                       'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800': b.status === 'completed',
-                      'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800': b.status === 'pending',
-                      'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800': b.status === 'cancelled',
+                      'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800': ['pending', 'reserved'].includes(b.status || ''),
+                      'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800': ['cancel', 'canceled', 'cancelled'].includes(b.status || ''),
                     }"
                     class="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border"
                   >
@@ -289,7 +289,7 @@ const cancelBooking = (id: number) => {
                 <td class="py-4 px-5 text-right">
                   <div class="flex items-center justify-end gap-1.5">
                     <button
-                      v-if="b.status === 'pending'"
+                      v-if="['pending', 'reserved'].includes(b.status || '')"
                       type="button"
                       class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow-xs transition-all cursor-pointer"
                       @click="confirmBooking(b.id)"
@@ -297,7 +297,7 @@ const cancelBooking = (id: number) => {
                       Confirm
                     </button>
                     <button
-                      v-if="b.status === 'pending' || b.status === 'confirmed'"
+                      v-if="['pending', 'reserved'].includes(b.status || '') || ['confirm', 'confirmed', 'booked'].includes(b.status || '')"
                       type="button"
                       class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 text-rose-600 text-[11px] font-bold transition-all cursor-pointer"
                       @click="cancelBooking(b.id)"

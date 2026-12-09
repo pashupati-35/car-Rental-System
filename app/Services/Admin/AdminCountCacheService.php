@@ -24,6 +24,7 @@ use App\Models\Customer;
 use App\Models\Driver;
 use App\Models\EmailTemplate\EmailTemplate;
 use App\Models\Owner;
+use App\Models\Payment;
 use Illuminate\Support\Facades\Cache;
 
 class AdminCountCacheService
@@ -47,7 +48,7 @@ class AdminCountCacheService
                 'pendingCars' => Car::where('status', 'pending')->orWhereNull('status')->count(),
                 'totalDrivers' => Driver::count(),
                 'totalBookings' => BookingCar::count(),
-                'pendingBookings' => BookingCar::where('status', 'pending')->count(),
+                'pendingBookings' => BookingCar::whereIn('status', BookingCar::HOLD_STATUSES)->count(),
                 'totalOwners' => Owner::count(),
                 'totalCustomers' => Customer::count(),
                 'totalCms' => 16,
@@ -71,9 +72,9 @@ class AdminCountCacheService
                 'totalCustomers' => Customer::count(),
                 'totalDrivers' => Driver::count(),
                 'totalBookings' => BookingCar::count(),
-                'confirmedBookings' => BookingCar::whereIn('status', ['confirm', 'confirmed'])->count(),
-                'pendingBookings' => BookingCar::where('status', 'pending')->count(),
-                'totalRevenue' => BookingCar::whereIn('status', ['confirm', 'confirmed'])->sum('total_price') ?: 0,
+                'confirmedBookings' => BookingCar::whereIn('status', BookingCar::CONFIRMED_STATUSES)->count(),
+                'pendingBookings' => BookingCar::whereIn('status', BookingCar::HOLD_STATUSES)->count(),
+                'totalRevenue' => Payment::where('source', Payment::SOURCE_MANUAL)->sum('amount') ?: 0,
             ];
         });
     }

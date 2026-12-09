@@ -1,10 +1,12 @@
 <?php
 
+use App\Http\Controllers\Admin\ProfileController;
 use App\Http\Controllers\AI\AIController;
 use App\Http\Controllers\Api\AdminApiController;
 use App\Http\Controllers\Api\BookingApiController;
 use App\Http\Controllers\Api\CarApiController;
 use App\Http\Controllers\Owner\DriverController;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -22,9 +24,13 @@ Route::get('/cars/{id}/booked-dates', [CarApiController::class, 'bookedDates']);
 Route::post('/bookings/check-availability', [BookingApiController::class, 'checkAvailability']);
 
 // Customer Booking & Payment Endpoints
-Route::post('/bookings/create', [BookingApiController::class, 'store']);
-Route::post('/bookings/payment', [BookingApiController::class, 'processPayment']);
-Route::get('/customer/my-bookings', [BookingApiController::class, 'myBookings']);
+Route::middleware('auth:customer')->group(function () {
+    Route::get('/customer/my-bookings', [BookingApiController::class, 'myBookings']);
+    Route::middleware(ValidateCsrfToken::class)->group(function () {
+        Route::post('/bookings/create', [BookingApiController::class, 'store']);
+        Route::post('/bookings/payment', [BookingApiController::class, 'processPayment']);
+    });
+});
 
 // Owner Driver API endpoints
 Route::middleware('auth:owner')->prefix('owner')->group(function () {
@@ -48,4 +54,4 @@ Route::middleware('auth:admin')->prefix('admin')->group(function () {
 Route::post('/ask-ai', [AIController::class, 'ask']);
 
 // Timezone lookup API
-Route::get('/timezones', [App\Http\Controllers\Admin\ProfileController::class, 'showTimeZone']);
+Route::get('/timezones', [ProfileController::class, 'showTimeZone']);

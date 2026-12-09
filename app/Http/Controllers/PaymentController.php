@@ -2,35 +2,26 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Requests\Payment\StorePaymentRequest;
-use App\Services\PaymentService;
+use Illuminate\Http\Request;
 
 class PaymentController extends Controller
 {
     public function __construct(
-        protected PaymentService $paymentService,
+        protected BookingController $bookings,
     ) {}
 
-    public function show($bookingId)
+    public function show(Request $request, $bookingId)
     {
-        $booking = $this->paymentService->getPaymentForm($bookingId);
-
-        return view('customer.payment', compact('booking'));
+        return $this->bookings->showPaymentForm($request, $bookingId);
     }
 
-    public function process(StorePaymentRequest $request)
+    public function process(Request $request)
     {
-        $this->paymentService->processPayment($request->toDTO());
-
-        return redirect()
-            ->route('payment.confirmation', ['booking' => $request->validated('booking_id')])
-            ->with('success', 'Payment successful!');
+        return $this->bookings->processPayment($request);
     }
 
-    public function confirmation($bookingId)
+    public function confirmation(Request $request, $bookingId)
     {
-        $booking = $this->paymentService->getConfirmation($bookingId);
-
-        return view('customer.confirmation', compact('booking'));
+        return $this->bookings->confirmation($request, $bookingId);
     }
 }

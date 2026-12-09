@@ -64,6 +64,7 @@ declare global {
   const fetchTimezones: typeof import('./resources/ts/utils/timezones').fetchTimezones
   const filterRequired: typeof import('./resources/ts/utils/documents').filterRequired
   const formatConversationTime: typeof import('./resources/ts/utils/chat').formatConversationTime
+  const formatDateKey: typeof import('./resources/ts/utils/calendarEvents').formatDateKey
   const formatLongDay: typeof import('./resources/ts/utils/calendarEvents').formatLongDay
   const formatMessageTime: typeof import('./resources/ts/utils/chat').formatMessageTime
   const formatShortDay: typeof import('./resources/ts/utils/calendarEvents').formatShortDay
@@ -496,6 +497,7 @@ declare module 'vue' {
     readonly extendRef: UnwrapRef<typeof import('@vueuse/core')['extendRef']>
     readonly fetchTimezones: UnwrapRef<typeof import('./resources/ts/utils/timezones')['fetchTimezones']>
     readonly filterRequired: UnwrapRef<typeof import('./resources/ts/utils/documents')['filterRequired']>
+    readonly formatDateKey: UnwrapRef<typeof import('./resources/ts/utils/calendarEvents')['formatDateKey']>
     readonly formatLongDay: UnwrapRef<typeof import('./resources/ts/utils/calendarEvents')['formatLongDay']>
     readonly formatShortDay: UnwrapRef<typeof import('./resources/ts/utils/calendarEvents')['formatShortDay']>
     readonly getCurrentInstance: UnwrapRef<typeof import('vue')['getCurrentInstance']>

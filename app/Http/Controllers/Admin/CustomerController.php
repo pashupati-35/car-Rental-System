@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\Booking\UpdateCustomerBookingRequest;
 use App\Http\Requests\Admin\Customer\StoreCustomerRequest;
 use App\Http\Requests\Admin\Customer\UpdateCustomerRequest;
 use App\Http\Requests\Admin\Payment\StoreCustomerPaymentRequest;
+use App\Models\Payment;
 use App\Services\BookingService;
 use App\Services\CarService;
 use App\Services\CustomerService;
@@ -85,7 +86,7 @@ class CustomerController extends Controller
             'cancelled_bookings' => $bookings->whereIn('status', ['cancel', 'cancelled'])->count(),
             'pending_bookings' => $bookings->where('status', 'pending')->count(),
             'total_spent' => $bookings->whereIn('status', ['confirm', 'confirmed', 'completed'])->sum('total_price'),
-            'total_payments' => $payments->sum('amount'),
+            'total_payments' => $payments->where('source', Payment::SOURCE_MANUAL)->sum('amount'),
         ];
 
         return response()->json([

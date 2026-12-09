@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
-import { Head, Link, usePage } from '@inertiajs/vue3'
+import { ref, computed, watch } from 'vue'
+import { Head, Link, router, usePage } from '@inertiajs/vue3'
 import FrontendLayout from '@/layouts/FrontendLayout.vue'
 import AppDatePicker from '@/components/AppDatePicker.vue'
 import MessageBox from '@/components/MessageBox.vue'
@@ -14,17 +14,9 @@ const props = defineProps<{
 
 const page = usePage()
 
-const authUser = computed(() => {
-  const auth = (page.props.auth as any) || {}
-  
-  return auth.customer || auth.user || auth.admin || auth.owner || null
-})
-
-const isLoggedIn = computed(() => Boolean(authUser.value))
-
-const carData = ref<any>(props.car)
-const disabledDatesList = ref<string[]>(props.disabledDates || [])
-const loading = ref(false)
+const isLoggedIn = computed(() => Boolean((page.props.auth as { customer?: unknown }).customer))
+const carData = computed(() => props.car)
+const disabledDatesList = computed(() => props.disabledDates ?? [])
 
 // Booking form
 const pickupLocation = ref('Kathmandu Central Hub')
@@ -37,7 +29,6 @@ const rentalPurpose = ref('Vacation / Personal Trip')
 const showMapModal = ref(false)
 const mapActiveTarget = ref<'pickup' | 'drop'>('pickup')
 const mapDistanceKm = ref(0)
-const pricingMode = ref<'distance' | 'both' | 'daily'>('distance')
 
 const openMapModal = (target: 'pickup' | 'drop' = 'pickup') => {
   mapActiveTarget.value = target
@@ -52,179 +43,84 @@ const onMapDropUpdate = (loc: { lat: number; lng: number; address: string }) => 
   dropLocation.value = loc.address
 }
 
-const onMapDistanceUpdate = (dist: number) => {
-  mapDistanceKm.value = dist
-  if (pickupDate.value && returnDate.value) {
-    checkCalendarAvailability()
-  }
+const onMapDistanceUpdate = (distance: number) => {
+  mapDistanceKm.value = distance
 }
 
 const onMapApply = (data: { pickup: { address: string }; drop: { address: string }; distanceKm: number }) => {
   pickupLocation.value = data.pickup.address
   dropLocation.value = data.drop.address
   mapDistanceKm.value = data.distanceKm
-  if (pickupDate.value && returnDate.value) {
-    checkCalendarAvailability()
-  }
 }
 
-const calculatedDistancePrice = computed(() => {
-  const rate = Number(carData.value.car_price_per_km) || 0
-  const dist = Number(mapDistanceKm.value) || 0
+interface RentalQuote {
+  available: boolean
+  days: number
+  total_price: number
+  message: string
+}
 
-  return Math.round(dist * rate * 100) / 100
-})
-
-const finalCalculatedPrice = computed(() => {
-  const dailyRate = Number(carData.value.car_price_per_day) || 0
-  const days = availabilityResult.value?.days || 1
-  const dailyTotal = days * dailyRate
-  const distTotal = calculatedDistancePrice.value
-
-  if (pricingMode.value === 'distance') {
-    return distTotal > 0 ? distTotal : dailyTotal
-  }
-  if (pricingMode.value === 'both') {
-    return Math.round((dailyTotal + distTotal) * 100) / 100
-  }
-
-  return dailyTotal
-})
-
-// Availability status
 const checkingAvailability = ref(false)
-const availabilityResult = ref<any>(null)
+const availabilityResult = ref<RentalQuote | null>(null)
 const availabilityError = ref('')
-
-// Login prompt modal state
 const showLoginPromptModal = ref(false)
+const submitting = ref(false)
+const finalCalculatedPrice = computed(() => availabilityResult.value?.total_price ?? Number(carData.value.car_price_per_day))
 
-// Payment modal state
-const showPaymentModal = ref(false)
-const processingPayment = ref(false)
-const bookingSuccess = ref<any>(null)
-
-const paymentForm = ref({
-  cardholderName: '',
-  cardNumber: '',
-  expiryDate: '',
-  cvv: '',
-  paymentMethod: 'Credit Card',
-})
-
-// Fetch car via API on mount
-const fetchCarDetails = async () => {
-  loading.value = true
-  try {
-    const res = await axios.get(`/api/cars/${props.car.id}`)
-    if (res.data.status === 'success') {
-      carData.value = res.data.data.car
-      disabledDatesList.value = res.data.data.disabled_dates || []
-    }
-  } catch (err) {
-    console.error('Error fetching car via API:', err)
-  } finally {
-    loading.value = false
-  }
-}
-
-onMounted(() => {
-  fetchCarDetails()
-})
-
-// Check calendar availability with overlap prevention algorithm
-const checkCalendarAvailability = async () => {
-  if (!pickupDate.value || !returnDate.value) return
-
-  availabilityError.value = ''
+watch([pickupDate, returnDate], async ([start, end], _previous, onCleanup) => {
   availabilityResult.value = null
+  availabilityError.value = ''
+  checkingAvailability.value = false
+  if (!start || !end) return
+
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
   checkingAvailability.value = true
 
   try {
-    const res = await axios.post('/api/bookings/check-availability', {
+    const response = await axios.post<RentalQuote>('/api/bookings/check-availability', {
       car_id: carData.value.id,
-      pick_up_date: pickupDate.value,
-      last_date: returnDate.value,
-      distance_km: mapDistanceKm.value,
-      pricing_mode: pricingMode.value,
-    })
-
-    if (res.data.status === 'success') {
-      availabilityResult.value = res.data
-      if (!res.data.available) {
-        availabilityError.value = res.data.message
-      }
+      pick_up_date: start,
+      last_date: end,
+    }, { signal: controller.signal })
+    if (controller.signal.aborted) return
+    availabilityResult.value = response.data
+    if (!response.data.available) availabilityError.value = response.data.message
+  } catch (error) {
+    if (!controller.signal.aborted) {
+      availabilityError.value = axios.isAxiosError(error)
+        ? error.response?.data?.message ?? 'Could not check availability.'
+        : 'Could not check availability.'
     }
-  } catch (err: any) {
-    availabilityError.value = err.response?.data?.message || err.response?.data?.errors?.pick_up_date?.[0] || 'Selected dates are invalid or already booked.'
   } finally {
-    checkingAvailability.value = false
+    if (!controller.signal.aborted) checkingAvailability.value = false
   }
-}
+}, { flush: 'sync' })
 
-// Initiate Booking & open payment modal (requires authentication)
-const proceedToPayment = () => {
+const reserve = async () => {
   if (!isLoggedIn.value) {
     showLoginPromptModal.value = true
-    
     return
   }
+  if (!availabilityResult.value?.available || submitting.value) return
 
-  if (!availabilityResult.value?.available) {
-    availabilityError.value = 'Please select available dates before booking.'
-    
-    return
-  }
-
-  paymentForm.value.cardholderName = authUser.value.name || authUser.value.full_name || ''
-  showPaymentModal.value = true
-}
-
-// Process booking and payment API
-const submitBookingAndPayment = async () => {
-  if (!paymentForm.value.cardNumber || !paymentForm.value.expiryDate || !paymentForm.value.cvv) {
-    alert('Please enter all payment information.')
-    
-    return
-  }
-
-  processingPayment.value = true
+  submitting.value = true
   try {
-    // 1. Create booking with overlap lock
-    const bookingRes = await axios.post('/api/bookings/create', {
+    const response = await axios.post('/api/bookings/create', {
       car_id: carData.value.id,
       pickup_location: pickupLocation.value,
       drop_location: dropLocation.value,
       pick_up_date: pickupDate.value,
       last_date: returnDate.value,
       purpose: rentalPurpose.value,
-      distance_km: mapDistanceKm.value,
-      pricing_mode: pricingMode.value,
     })
-
-    if (bookingRes.data.status === 'success') {
-      const createdBooking = bookingRes.data.data.booking
-
-      // 2. Process payment
-      const paymentRes = await axios.post('/api/bookings/payment', {
-        booking_id: createdBooking.id,
-        card_number: paymentForm.value.cardNumber,
-        expiry_date: paymentForm.value.expiryDate,
-        cvv: paymentForm.value.cvv,
-        payment_method: paymentForm.value.paymentMethod,
-      })
-
-      if (paymentRes.data.status === 'success') {
-        bookingSuccess.value = {
-          booking: paymentRes.data.data.booking,
-          payment: paymentRes.data.data.payment,
-        }
-      }
-    }
-  } catch (err: any) {
-    alert(err.response?.data?.message || 'Booking or Payment failed. Please check your details and try again.')
+    router.visit(response.data.redirect_url)
+  } catch (error) {
+    availabilityError.value = axios.isAxiosError(error)
+      ? error.response?.data?.message ?? 'Could not reserve this vehicle.'
+      : 'Could not reserve this vehicle.'
   } finally {
-    processingPayment.value = false
+    submitting.value = false
   }
 }
 </script>
@@ -286,8 +182,7 @@ const submitBookingAndPayment = async () => {
                 </div>
                 <div class="text-left sm:text-right p-4 rounded-2xl bg-blue-50 dark:bg-blue-950/40 border border-blue-100 dark:border-blue-900/40">
                   <span class="text-3xl font-black text-blue-600 dark:text-blue-400">${{ carData.car_price_per_day }}</span>
-                  <span class="text-xs text-gray-500 block">per day (24 hrs)</span>
-                  <span class="text-[11px] font-semibold text-gray-400 mt-0.5 block">${{ carData.car_price_per_km }}/km extra</span>
+                  <span class="text-xs text-gray-500 block">per rental day</span>
                 </div>
               </div>
 
@@ -296,7 +191,7 @@ const submitBookingAndPayment = async () => {
                 <h3 class="text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">
                   Vehicle Specifications
                 </h3>
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-800">
                     <span class="text-xs text-gray-500 block">Seating Capacity</span>
                     <span class="text-base font-bold text-gray-900 dark:text-white">{{ carData.number_of_seats }} Passengers</span>
@@ -304,10 +199,6 @@ const submitBookingAndPayment = async () => {
                   <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-800">
                     <span class="text-xs text-gray-500 block">Rate / Day</span>
                     <span class="text-base font-bold text-gray-900 dark:text-white">${{ carData.car_price_per_day }}</span>
-                  </div>
-                  <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-800">
-                    <span class="text-xs text-gray-500 block">Rate / KM</span>
-                    <span class="text-base font-bold text-gray-900 dark:text-white">${{ carData.car_price_per_km }}</span>
                   </div>
                   <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-800">
                     <span class="text-xs text-gray-500 block">Verification Status</span>
@@ -339,20 +230,6 @@ const submitBookingAndPayment = async () => {
               </span>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs">
-              <div class="p-3 rounded-xl bg-gray-50 dark:bg-gray-800/60">
-                <span class="text-gray-400 block mb-0.5">Contact Number</span>
-                <span class="font-semibold text-gray-900 dark:text-gray-100">{{ carData.owner?.contact_number || 'Confidential (Provided upon booking)' }}</span>
-              </div>
-              <div class="p-3 rounded-xl bg-gray-50 dark:bg-gray-800/60">
-                <span class="text-gray-400 block mb-0.5">Email</span>
-                <span class="font-semibold text-gray-900 dark:text-gray-100">{{ carData.owner?.email || 'owner@fleet.com' }}</span>
-              </div>
-              <div class="p-3 rounded-xl bg-gray-50 dark:bg-gray-800/60">
-                <span class="text-gray-400 block mb-0.5">Location</span>
-                <span class="font-semibold text-gray-900 dark:text-gray-100">{{ carData.owner?.address || 'Kathmandu, Nepal' }}</span>
-              </div>
-            </div>
           </div>
 
           <!-- Driver Details Card (from drivers table) -->
@@ -382,14 +259,6 @@ const submitBookingAndPayment = async () => {
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs">
-              <div class="p-3 rounded-xl bg-gray-50 dark:bg-gray-800/60">
-                <span class="text-gray-400 block mb-0.5">Driver Contact</span>
-                <span class="font-semibold text-gray-900 dark:text-gray-100">{{ carData.driver?.phone || carData.driver_number || 'Direct contact upon reservation' }}</span>
-              </div>
-              <div class="p-3 rounded-xl bg-gray-50 dark:bg-gray-800/60">
-                <span class="text-gray-400 block mb-0.5">License Number</span>
-                <span class="font-semibold font-mono text-gray-900 dark:text-gray-100">{{ carData.driver?.license_number || 'DL-VERIFIED-9821' }}</span>
-              </div>
               <div class="p-3 rounded-xl bg-gray-50 dark:bg-gray-800/60">
                 <span class="text-gray-400 block mb-0.5">Driver Status</span>
                 <span class="font-semibold text-emerald-600 capitalize">{{ carData.driver?.status || 'Active' }}</span>
@@ -478,49 +347,8 @@ const submitBookingAndPayment = async () => {
 
             <form
               class="space-y-4"
-              @submit.prevent="proceedToPayment"
+              @submit.prevent="reserve"
             >
-              <!-- Pricing Calculation Mode Selector -->
-              <div class="space-y-1.5">
-                <div class="flex items-center justify-between">
-                  <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
-                    Pricing Mode (Owner Rate: ${{ carData.car_price_per_km }}/km)
-                  </label>
-                  <span
-                    v-if="mapDistanceKm > 0"
-                    class="text-[10px] font-mono font-bold text-blue-600 dark:text-blue-400"
-                  >
-                    {{ mapDistanceKm }} km mapped
-                  </span>
-                </div>
-                <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-gray-100 dark:bg-gray-800 text-[11px] font-bold">
-                  <button
-                    type="button"
-                    class="py-1.5 px-2 rounded-xl transition-all cursor-pointer text-center truncate"
-                    :class="pricingMode === 'distance' ? 'bg-white dark:bg-gray-700 text-blue-600 dark:text-blue-400 shadow-xs' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'"
-                    @click="pricingMode = 'distance'"
-                  >
-                    Per KM (${{ carData.car_price_per_km }})
-                  </button>
-                  <button
-                    type="button"
-                    class="py-1.5 px-2 rounded-xl transition-all cursor-pointer text-center truncate"
-                    :class="pricingMode === 'both' ? 'bg-white dark:bg-gray-700 text-blue-600 dark:text-blue-400 shadow-xs' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'"
-                    @click="pricingMode = 'both'"
-                  >
-                    Daily + KM
-                  </button>
-                  <button
-                    type="button"
-                    class="py-1.5 px-2 rounded-xl transition-all cursor-pointer text-center truncate"
-                    :class="pricingMode === 'daily' ? 'bg-white dark:bg-gray-700 text-blue-600 dark:text-blue-400 shadow-xs' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'"
-                    @click="pricingMode = 'daily'"
-                  >
-                    Daily Flat
-                  </button>
-                </div>
-              </div>
-
               <!-- Interactive Route Summary Banner -->
               <div
                 class="p-3 rounded-2xl bg-gradient-to-r from-blue-50/90 to-indigo-50/90 dark:from-gray-800 dark:to-gray-800/80 border border-blue-100 dark:border-gray-700 flex items-center justify-between cursor-pointer hover:border-blue-300 dark:hover:border-gray-600 transition-all shadow-xs group"
@@ -609,7 +437,6 @@ const submitBookingAndPayment = async () => {
                     placeholder="Select pickup date"
                     min-date="today"
                     :disabled-dates="disabledDatesList"
-                    @change="checkCalendarAvailability"
                   />
                 </div>
                 <div class="min-w-0">
@@ -620,7 +447,6 @@ const submitBookingAndPayment = async () => {
                     placeholder="Select return date"
                     :min-date="pickupDate || 'today'"
                     :disabled-dates="disabledDatesList"
-                    @change="checkCalendarAvailability"
                   />
                 </div>
               </div>
@@ -645,34 +471,15 @@ const submitBookingAndPayment = async () => {
                   </span>
                 </div>
 
-                <div class="space-y-1.5 pt-1.5 border-t border-gray-200/60 dark:border-gray-700/60 text-[11px] text-gray-600 dark:text-gray-300">
-                  <div
-                    v-if="mapDistanceKm > 0 && pricingMode !== 'daily'"
-                    class="flex justify-between items-center"
-                  >
-                    <span>Distance ({{ mapDistanceKm }} km &times; ${{ carData.car_price_per_km }}/km)</span>
-                    <span class="font-semibold text-gray-900 dark:text-white">${{ calculatedDistancePrice.toFixed(2) }}</span>
-                  </div>
-
-                  <div
-                    v-if="pricingMode !== 'distance'"
-                    class="flex justify-between items-center"
-                  >
-                    <span>Daily Rental (${{ carData.car_price_per_day }}/day &times; {{ availabilityResult?.days || 1 }} day)</span>
-                    <span class="font-semibold text-gray-900 dark:text-white">${{ ((availabilityResult?.days || 1) * Number(carData.car_price_per_day || 0)).toFixed(2) }}</span>
-                  </div>
-
-                  <div class="flex justify-between items-center font-bold text-gray-800 dark:text-gray-200 pt-1.5 border-t border-gray-200/40 dark:border-gray-700/40">
-                    <span>Final Amount:</span>
-                    <span class="text-blue-600 dark:text-blue-400 text-xs">${{ finalCalculatedPrice.toFixed(2) }}</span>
-                  </div>
-                </div>
+                <p v-if="availabilityResult" class="text-gray-600 dark:text-gray-300">
+                  {{ availabilityResult.days }} rental days at ${{ carData.car_price_per_day }} per day
+                </p>
               </div>
 
               <!-- Booking Submit Button -->
               <button
                 type="submit"
-                :disabled="checkingAvailability || (availabilityResult && !availabilityResult.available)"
+                :disabled="submitting || checkingAvailability || (isLoggedIn && !availabilityResult?.available)"
                 class="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-sm shadow-xl shadow-blue-500/25 disabled:opacity-50 transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span v-if="checkingAvailability">Checking Calendar Overlaps...</span>
@@ -681,9 +488,9 @@ const submitBookingAndPayment = async () => {
                   class="flex items-center gap-1.5"
                 >
                   <i class="ri-login-box-line" />
-                  <span>Login to Book & Pay (${{ finalCalculatedPrice.toFixed(2) }})</span>
+                  <span>Sign in to reserve</span>
                 </span>
-                <span v-else>Book Now & Pay (${{ finalCalculatedPrice.toFixed(2) }})</span>
+                <span v-else>{{ submitting ? 'Reserving…' : 'Reserve vehicle' }}</span>
               </button>
             </form>
           </div>
@@ -714,7 +521,7 @@ const submitBookingAndPayment = async () => {
           </h3>
 
           <p class="text-xs sm:text-sm text-gray-500 leading-relaxed max-w-xs mx-auto">
-            You must be signed in to your customer account to reserve <strong>{{ carData.car_name }} {{ carData.car_model }}</strong> and complete payment.
+            You must be signed in to your customer account to reserve <strong>{{ carData.car_name }} {{ carData.car_model }}</strong>.
           </p>
         </div>
 
@@ -759,174 +566,10 @@ const submitBookingAndPayment = async () => {
       </div>
     </div>
 
-    <!-- Integrated Payment & Checkout Modal (Only opens if authenticated) -->
-    <div
-      v-if="showPaymentModal"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 overflow-y-auto"
-    >
-      <div class="bg-white dark:bg-gray-900 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-2xl max-w-md w-full p-6 sm:p-8 space-y-6 relative">
-        <button
-          class="absolute top-5 right-5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xl font-bold cursor-pointer"
-          @click="showPaymentModal = false"
-        >
-          &times;
-        </button>
-
-        <!-- Payment Success State -->
-        <div
-          v-if="bookingSuccess"
-          class="text-center space-y-4 py-4"
-        >
-          <div class="w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-3xl mx-auto">
-            ✓
-          </div>
-          <h3 class="text-2xl font-black text-gray-900 dark:text-white">
-            Booking & Payment Confirmed!
-          </h3>
-          <p class="text-xs text-gray-500 max-w-xs mx-auto">
-            Your rental for <strong>{{ carData.car_name }} {{ carData.car_model }}</strong> has been officially locked and confirmed.
-          </p>
-
-          <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800 text-left text-xs space-y-1.5 font-mono">
-            <div class="flex justify-between">
-              <span class="text-gray-400">Booking ID:</span>
-              <span class="font-bold text-gray-900 dark:text-white">#{{ bookingSuccess.booking.id }}</span>
-            </div>
-            <div class="flex justify-between">
-              <span class="text-gray-400">Dates:</span>
-              <span>{{ bookingSuccess.booking.pick_up_date }} &rarr; {{ bookingSuccess.booking.last_date }}</span>
-            </div>
-            <div class="flex justify-between">
-              <span class="text-gray-400">Paid Amount:</span>
-              <span class="font-bold text-emerald-600">${{ bookingSuccess.booking.total_price }}</span>
-            </div>
-          </div>
-
-          <div class="flex flex-col gap-2 pt-2">
-            <Link
-              href="/customer/dashboard"
-              class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs text-center cursor-pointer"
-            >
-              Go to Customer Dashboard
-            </Link>
-            <button
-              type="button"
-              class="w-full py-2 text-xs text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 cursor-pointer"
-              @click="showPaymentModal = false"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-
-        <!-- Payment Form -->
-        <div
-          v-else
-          class="space-y-4"
-        >
-          <div>
-            <div class="flex items-center gap-2 text-blue-600 dark:text-blue-400 text-xs font-bold uppercase tracking-wider mb-1">
-              <span>🔒 Secure Checkout</span>
-            </div>
-            <h3 class="text-2xl font-black text-gray-900 dark:text-white">
-              Complete Payment
-            </h3>
-            <p class="text-xs text-gray-500">
-              Total to charge: <strong class="text-base text-blue-600">${{ availabilityResult?.total_price || carData.car_price_per_day }}</strong>
-            </p>
-          </div>
-
-          <!-- Payment methods tabs -->
-          <div class="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              :class="paymentForm.paymentMethod === 'Credit Card' ? 'border-blue-600 bg-blue-50/50 text-blue-700' : 'border-gray-200 text-gray-600'"
-              class="py-2.5 px-3 rounded-xl border text-xs font-bold transition-all text-center cursor-pointer"
-              @click="paymentForm.paymentMethod = 'Credit Card'"
-            >
-              💳 Card / Stripe
-            </button>
-            <button
-              type="button"
-              :class="paymentForm.paymentMethod === 'Digital' ? 'border-blue-600 bg-blue-50/50 text-blue-700' : 'border-gray-200 text-gray-600'"
-              class="py-2.5 px-3 rounded-xl border text-xs font-bold transition-all text-center cursor-pointer"
-              @click="paymentForm.paymentMethod = 'Digital'"
-            >
-              📱 Digital Wallet
-            </button>
-          </div>
-
-          <form
-            class="space-y-3"
-            @submit.prevent="submitBookingAndPayment"
-          >
-            <div>
-              <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Cardholder Name</label>
-              <input
-                v-model="paymentForm.cardholderName"
-                type="text"
-                required
-                class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                placeholder="John Doe"
-              >
-            </div>
-
-            <div>
-              <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Card Number</label>
-              <input
-                v-model="paymentForm.cardNumber"
-                type="text"
-                required
-                maxlength="19"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-mono focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                placeholder="4242 •••• •••• 4242"
-              >
-            </div>
-
-            <div class="grid grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Expiry Date</label>
-                <input
-                  v-model="paymentForm.expiryDate"
-                  type="text"
-                  required
-                  placeholder="MM/YY"
-                  maxlength="5"
-                  class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-mono focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                >
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">CVV</label>
-                <input
-                  v-model="paymentForm.cvv"
-                  type="password"
-                  required
-                  placeholder="•••"
-                  maxlength="4"
-                  class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-mono focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                >
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              :disabled="processingPayment"
-              class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-sm shadow-xl shadow-blue-500/25 disabled:opacity-50 transition-all flex items-center justify-center gap-2 mt-4 cursor-pointer"
-            >
-              <span v-if="processingPayment">Processing Secure Payment...</span>
-              <span v-else>Pay ${{ availabilityResult?.total_price || carData.car_price_per_day }} & Lock Reservation</span>
-            </button>
-          </form>
-        </div>
-      </div>
-    </div>
-
     <!-- Interactive Map Modal Popup -->
     <BookingLocationMap
       v-model:is-open="showMapModal"
       :active-target="mapActiveTarget"
-      :car-price-per-km="Number(carData.car_price_per_km || 0)"
-      :car-price-per-day="Number(carData.car_price_per_day || 0)"
       :initial-pickup="pickupLocation"
       :initial-drop="dropLocation"
       @update:pickup="onMapPickupUpdate"

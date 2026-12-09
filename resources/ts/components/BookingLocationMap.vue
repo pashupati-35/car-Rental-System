@@ -13,16 +13,12 @@ const props = withDefaults(
   defineProps<{
     isOpen?: boolean
     activeTarget?: 'pickup' | 'drop'
-    carPricePerKm: number
-    carPricePerDay: number
     initialPickup?: string
     initialDrop?: string
   }>(),
   {
     isOpen: false,
     activeTarget: 'pickup',
-    carPricePerKm: 0,
-    carPricePerDay: 0,
     initialPickup: 'Kathmandu Central Hub',
     initialDrop: 'Tribhuvan International Airport (TIA)',
   },
@@ -33,7 +29,6 @@ const emit = defineEmits<{
   (e: 'update:pickup', location: LocationPoint): void
   (e: 'update:drop', location: LocationPoint): void
   (e: 'update:distance', distanceKm: number): void
-  (e: 'update:pricing', data: { distanceKm: number; distanceCost: number; totalEstimated: number }): void
   (e: 'apply', data: { pickup: LocationPoint; drop: LocationPoint; distanceKm: number }): void
 }>()
 
@@ -189,21 +184,10 @@ const showNotice = (text: string) => {
   }, 3500)
 }
 
-// Notify parent component of distance & pricing updates
-const notifyPriceUpdate = () => {
-  const km = distanceKm.value || 1
-  const perKmRate = Number(props.carPricePerKm) || 0
-  const distanceCost = Math.round(km * perKmRate * 100) / 100
-  const totalEstimated = distanceCost
-
+const notifyRouteUpdate = () => {
   emit('update:pickup', pickupPoint.value)
   emit('update:drop', dropPoint.value)
-  emit('update:distance', km)
-  emit('update:pricing', {
-    distanceKm: km,
-    distanceCost,
-    totalEstimated,
-  })
+  emit('update:distance', distanceKm.value)
 }
 
 // Fetch driving route using OSRM API
@@ -276,7 +260,7 @@ const calculateRoute = async () => {
     mapInstance.fitBounds(bounds, { padding: [50, 50] })
   } finally {
     isCalculatingRoute.value = false
-    notifyPriceUpdate()
+    notifyRouteUpdate()
   }
 }
 
@@ -544,7 +528,7 @@ const closeModal = () => {
 }
 
 const confirmAndApply = () => {
-  notifyPriceUpdate()
+  notifyRouteUpdate()
   emit('apply', {
     pickup: pickupPoint.value,
     drop: dropPoint.value,
@@ -574,14 +558,6 @@ watch(
     if (target) {
       activeMarkerSelection.value = target
     }
-  },
-)
-
-// Re-calculate route if rates change
-watch(
-  () => props.carPricePerKm,
-  () => {
-    notifyPriceUpdate()
   },
 )
 
@@ -866,14 +842,6 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <div class="text-end">
-              <div class="text-[10px] text-gray-500">
-                Rate: ${{ carPricePerKm }}/km
-              </div>
-              <div class="text-base font-black text-gray-900 dark:text-white">
-                ${{ (distanceKm * Number(carPricePerKm)).toFixed(2) }}
-              </div>
-            </div>
           </div>
         </div>
 
@@ -893,7 +861,7 @@ onUnmounted(() => {
             @click="confirmAndApply"
           >
             <i class="ri-check-line text-base" />
-            <span>Confirm & Apply Route (${{ (distanceKm * Number(carPricePerKm)).toFixed(2) }})</span>
+            <span>Apply route</span>
           </button>
         </div>
       </div>

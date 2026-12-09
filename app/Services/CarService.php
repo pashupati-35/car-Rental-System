@@ -387,26 +387,15 @@ class CarService
 
     public function getCustomerFleetCars(array $filters = [], int $perPage = 9): LengthAwarePaginator
     {
-        $query = Car::with([
-            'owner',
-            'driver',
-            'booking' => function ($q) {
-                $q->whereIn('status', ['confirm', 'booked', 'pending', 'reserved'])
-                    ->select('id', 'car_id', 'pick_up_date', 'last_date', 'status');
-            },
-        ])
-            ->where(function ($q) {
-                $q->whereIn('status', ['verified', 'available', 'active', 'approved', 'pending'])
-                    ->orWhere('available', 'yes')
-                    ->orWhereNull('status');
-            });
+        $query = Car::query()->publicFleet()->with([
+            'booking' => fn ($query) => $query->blocking()
+                ->select('id', 'car_id', 'pick_up_date', 'last_date', 'status'),
+        ]);
 
         if ($search = ($filters['search'] ?? null)) {
             $query->where(function ($q) use ($search) {
                 $q->where('car_name', 'like', "%{$search}%")
                     ->orWhere('car_model', 'like', "%{$search}%")
-                    ->orWhere('brand', 'like', "%{$search}%")
-                    ->orWhere('model', 'like', "%{$search}%")
                     ->orWhere('car_number', 'like', "%{$search}%");
             });
         }
@@ -415,10 +404,7 @@ class CarService
             if ($category !== 'all') {
                 $query->where(function ($q) use ($category) {
                     $q->where('car_name', 'like', "%{$category}%")
-                        ->orWhere('car_model', 'like', "%{$category}%")
-                        ->orWhere('brand', 'like', "%{$category}%")
-                        ->orWhere('model', 'like', "%{$category}%")
-                        ->orWhere('description', 'like', "%{$category}%");
+                        ->orWhere('car_model', 'like', "%{$category}%");
                 });
             }
         }
@@ -439,17 +425,11 @@ class CarService
 
     public function getCustomerCarDetails(int $id): Car
     {
-        return Car::with(['owner', 'driver'])->findOrFail($id);
+        return Car::query()->publicFleet()->findOrFail($id);
     }
 
     public function getCustomerCalendarCars(): Collection
     {
-        return Car::with(['owner', 'driver'])
-            ->where(function ($q) {
-                $q->whereIn('status', ['verified', 'available', 'active', 'approved', 'pending'])
-                    ->orWhere('available', 'yes')
-                    ->orWhereNull('status');
-            })
-            ->get();
+        return $this->carRepository->getCalendarCars();
     }
 }
