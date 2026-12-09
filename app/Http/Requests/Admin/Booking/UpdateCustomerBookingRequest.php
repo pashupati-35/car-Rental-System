@@ -21,7 +21,7 @@ class UpdateCustomerBookingRequest extends FormRequest
             'last_date' => 'nullable|date',
             'pickup_location' => 'nullable|string|max:255',
             'drop_location' => 'nullable|string|max:255',
-            'total_price' => 'nullable|numeric|min:0',
+            'total_price' => 'nullable|numeric|decimal:0,2|min:0|max:99999999.99',
             'status' => ['nullable', Rule::in([
                 ...BookingCar::HOLD_STATUSES,
                 ...BookingCar::CONFIRMED_STATUSES,

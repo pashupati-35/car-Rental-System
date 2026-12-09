@@ -32,6 +32,8 @@ Route::group(['middleware' => ['admin'], 'prefix' => 'admin'], function ($route)
     $route->get('finance', [FinanceController::class, 'index'])->name('admin.finance.index');
     $route->get('finance/invoices/{id}', [FinanceController::class, 'invoice'])->whereNumber('id')->name('admin.finance.invoice');
 
+    $route->post('finance/payments/{id}/refunds', [FinanceController::class, 'refund'])->whereNumber('id')->name('admin.finance.refunds.store');
+
     // Fleet Owners
     $route->get('owners', [AdminPageController::class, 'owners'])->name('admin.owners');
     $route->get('owners/{id}', [AdminPageController::class, 'ownerDetails'])->name('admin.owner.show');

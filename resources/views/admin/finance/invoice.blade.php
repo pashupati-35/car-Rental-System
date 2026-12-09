@@ -30,10 +30,17 @@
                 <td>{{ $invoice['vehicle'] ?: 'Vehicle rental' }}<br>
                     <span class="muted">{{ $invoice['pickup_date'] }} to {{ $invoice['return_date'] }}</span>
                 </td>
-                <td class="amount">{{ number_format($invoice['total'], 2) }}</td>
+                <td class="amount">{{ number_format($invoice['charges'], 2) }}</td>
             </tr>
-            <tr><td>Recorded payments</td><td class="amount">{{ number_format($invoice['received'], 2) }}</td></tr>
+            @if ($invoice['reductions'] > 0)
+                <tr><td>Billing reductions</td><td class="amount">−{{ number_format($invoice['reductions'], 2) }}</td></tr>
+                <tr><td>Net billed</td><td class="amount">{{ number_format($invoice['total'], 2) }}</td></tr>
+            @endif
+            <tr><td>Net payments</td><td class="amount">{{ number_format($invoice['received'], 2) }}</td></tr>
             <tr class="balance"><td>Balance due</td><td class="amount">{{ number_format($invoice['balance'], 2) }}</td></tr>
+            @if ($invoice['credit'] > 0)
+                <tr><td>Customer credit</td><td class="amount">{{ number_format($invoice['credit'], 2) }}</td></tr>
+            @endif
         </tbody>
     </table>
 </body>

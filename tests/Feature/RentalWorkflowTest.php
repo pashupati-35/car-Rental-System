@@ -134,7 +134,7 @@ class RentalWorkflowTest extends TestCase
         $this->postJson($url, ['booking_id' => $booking->id, 'amount' => 40, 'reference' => 'BANK-987'])
             ->assertCreated()->assertJsonPath('data.car_id', $car->id);
 
-        $this->get('/admin/finance', $this->inertiaHeaders())->assertOk()
+        $this->get('/admin/finance?tab=invoices', $this->inertiaHeaders())->assertOk()
             ->assertJsonPath('props.entries.data.0.status', 'Partially paid')
             ->assertJsonPath('props.entries.data.0.balance', 110)
             ->assertJsonPath('props.totals.recorded', 40);
@@ -142,7 +142,7 @@ class RentalWorkflowTest extends TestCase
 
         $payment = Payment::where('reference', 'BANK-987')->firstOrFail();
         $this->deleteJson($url.'/'.$payment->id)->assertOk();
-        $this->get('/admin/finance?tab=ledger&source=manual', $this->inertiaHeaders())->assertOk()
+        $this->get('/admin/finance?tab=payments&source=manual', $this->inertiaHeaders())->assertOk()
             ->assertJsonPath('props.entries.data.0.voided', true)
             ->assertJsonPath('props.totals.outstanding', 150);
     }

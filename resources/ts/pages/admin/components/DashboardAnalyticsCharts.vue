@@ -745,7 +745,7 @@ const driverAllocationRate = computed(() => {
           class="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 hover:bg-indigo-50/50 transition-colors cursor-pointer group"
           @click="navigateTo('/admin/finance')"
         >
-          <span class="text-[10px] font-extrabold uppercase text-slate-400 block group-hover:text-indigo-600 transition-colors">Recorded payments</span>
+          <span class="text-[10px] font-extrabold uppercase text-slate-400 block group-hover:text-indigo-600 transition-colors">Net payments</span>
           <span class="text-base font-black text-slate-900 dark:text-white font-mono">${{ Number(stats.totalRevenue).toLocaleString() }}</span>
         </div>
 

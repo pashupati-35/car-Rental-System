@@ -314,7 +314,7 @@ const rejectCar = (carId: number) => {
           <div class="flex items-start justify-between">
             <div class="space-y-1">
               <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider group-hover:text-emerald-600 transition-colors">
-                Recorded Payments
+                Net Payments
               </p>
               <h3 class="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400">
                 ${{ Number(statsData.totalRevenue).toLocaleString() }}

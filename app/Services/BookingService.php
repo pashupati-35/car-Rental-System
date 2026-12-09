@@ -21,6 +21,7 @@ class BookingService
 {
     public function __construct(
         private BookingRepositoryInterface $bookingRepository,
+        private FinanceJournalService $journal,
     ) {}
 
     public function getBookedAndReservedDates(int $carId): array
@@ -135,7 +136,9 @@ class BookingService
                 throw ValidationException::withMessages(['booking' => 'This booking cannot be canceled.']);
             }
 
+            $this->journal->syncInvoice($booking);
             $booking->update(['status' => 'cancelled']);
+            $this->journal->syncInvoice($booking);
 
             return $booking;
         }, 3);
@@ -250,7 +253,7 @@ class BookingService
 
     public function cancelAdminBookingAndNotify(int $id): BookingCar
     {
-        $booking = $this->bookingRepository->cancelBooking($id);
+        $booking = $this->cancelRental($id);
 
         $recipientEmail = $booking->customer->email ?? $booking->email ?? null;
         if (filled($recipientEmail)) {
@@ -268,7 +271,14 @@ class BookingService
 
     public function deleteBooking(int $id): bool
     {
-        $result = $this->bookingRepository->deleteBooking($id);
+        $result = DB::transaction(function () use ($id) {
+            $booking = BookingCar::query()->lockForUpdate()->findOrFail($id);
+            $this->journal->syncInvoice($booking);
+            $deleted = (bool) $booking->delete();
+            $this->journal->syncInvoice($booking);
+
+            return $deleted;
+        }, 3);
         AdminCountCacheService::clear();
 
         return $result;
@@ -296,6 +306,9 @@ class BookingService
             $booking = $booking->exists
                 ? BookingCar::where('customer_id', $booking->customer_id)->lockForUpdate()->findOrFail($booking->id)
                 : $booking;
+            if ($booking->exists) {
+                $this->journal->syncInvoice($booking);
+            }
             $booking->fill($data);
             $booking->status ??= 'pending';
             $booking->total_price ??= 0;
@@ -309,6 +322,7 @@ class BookingService
             }
 
             $booking->save();
+            $this->journal->syncInvoice($booking);
 
             return $booking;
         }, 3);
@@ -416,12 +430,15 @@ class BookingService
             $car = Car::query()->lockForUpdate()->findOrFail($booking->car_id);
             abort_if($ownerId !== null && (int) $car->owner_id !== $ownerId, 404);
             if (in_array($booking->status, BookingCar::CONFIRMED_STATUSES, true)) {
+                $this->journal->syncInvoice($booking);
+
                 return $booking;
             }
 
             $this->ensureOpenHold($booking);
             $this->ensureAvailable($booking);
             $booking->update(['status' => 'confirmed']);
+            $this->journal->syncInvoice($booking);
 
             return $booking;
         }, 3);
@@ -440,10 +457,21 @@ class BookingService
 
     public function cancelOwnerBooking(int $ownerId, int $bookingId): BookingCar
     {
-        $carIds = Car::where('owner_id', $ownerId)->pluck('id')->toArray();
-        $booking = BookingCar::whereIn('car_id', $carIds)->findOrFail($bookingId);
-        $booking->status = 'cancelled';
-        $booking->save();
+        return $this->cancelRental($bookingId, $ownerId);
+    }
+
+    private function cancelRental(int $bookingId, ?int $ownerId = null): BookingCar
+    {
+        $booking = DB::transaction(function () use ($bookingId, $ownerId) {
+            $booking = BookingCar::query()
+                ->when($ownerId !== null, fn ($query) => $query->whereHas('car', fn ($car) => $car->where('owner_id', $ownerId)))
+                ->lockForUpdate()->findOrFail($bookingId);
+            $this->journal->syncInvoice($booking);
+            $booking->update(['status' => 'cancelled']);
+            $this->journal->syncInvoice($booking);
+
+            return $booking;
+        }, 3);
         AdminCountCacheService::clear();
 
         return $booking;

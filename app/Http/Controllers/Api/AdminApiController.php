@@ -7,8 +7,9 @@ use App\Models\BookingCar;
 use App\Models\Car;
 use App\Models\Customer;
 use App\Models\Driver;
+use App\Models\FinanceJournalEntry;
 use App\Models\Owner;
-use App\Models\Payment;
+use App\Services\FinanceJournalService;
 
 class AdminApiController extends Controller
 {
@@ -25,7 +26,7 @@ class AdminApiController extends Controller
                 'totalCustomers' => Customer::count(),
                 'totalDrivers' => Driver::count(),
                 'totalBookings' => BookingCar::count(),
-                'totalRevenue' => Payment::where('source', Payment::SOURCE_MANUAL)->sum('amount') ?: 0,
+                'totalRevenue' => app(FinanceJournalService::class)->balance(FinanceJournalEntry::query(), FinanceJournalEntry::FUNDS) / 100,
                 'pendingVerifications' => Car::where('status', 'pending')->count(),
             ],
         ]);

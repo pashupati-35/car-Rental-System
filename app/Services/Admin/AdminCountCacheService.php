@@ -23,8 +23,9 @@ use App\Models\Cms\Testimonial\Testimonial;
 use App\Models\Customer;
 use App\Models\Driver;
 use App\Models\EmailTemplate\EmailTemplate;
+use App\Models\FinanceJournalEntry;
 use App\Models\Owner;
-use App\Models\Payment;
+use App\Services\FinanceJournalService;
 use Illuminate\Support\Facades\Cache;
 
 class AdminCountCacheService
@@ -74,7 +75,7 @@ class AdminCountCacheService
                 'totalBookings' => BookingCar::count(),
                 'confirmedBookings' => BookingCar::whereIn('status', BookingCar::CONFIRMED_STATUSES)->count(),
                 'pendingBookings' => BookingCar::whereIn('status', BookingCar::HOLD_STATUSES)->count(),
-                'totalRevenue' => Payment::where('source', Payment::SOURCE_MANUAL)->sum('amount') ?: 0,
+                'totalRevenue' => app(FinanceJournalService::class)->balance(FinanceJournalEntry::query(), FinanceJournalEntry::FUNDS) / 100,
             ];
         });
     }

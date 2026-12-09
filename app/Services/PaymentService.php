@@ -16,6 +16,7 @@ class PaymentService
     public function __construct(
         private PaymentRepositoryInterface $paymentRepository,
         private BookingService $bookings,
+        private FinanceJournalService $journal,
     ) {}
 
     public function completeDemoCheckout(int $customerId, int $bookingId): Payment
@@ -72,13 +73,17 @@ class PaymentService
                     throw ValidationException::withMessages(['car_id' => 'Select the vehicle assigned to this booking.']);
                 }
                 $data['car_id'] = $booking->car_id;
+                $this->journal->syncInvoice($booking);
             }
 
-            return $this->paymentRepository->createPayment([
+            $payment = $this->paymentRepository->createPayment([
                 ...$data,
                 'customer_id' => $customerId,
                 'source' => Payment::SOURCE_MANUAL,
             ]);
+            $this->journal->syncReceipt($payment);
+
+            return $payment;
         }, 3);
         AdminCountCacheService::clear();
 
@@ -87,9 +92,15 @@ class PaymentService
 
     public function deleteCustomerPayment(int $customerId, int $paymentId): bool
     {
-        $payment = Payment::where('customer_id', $customerId)->findOrFail($paymentId);
-        abort_if($payment->source === Payment::SOURCE_DEMO, 422, 'Demo entries remain in the payment history.');
-        $result = $this->paymentRepository->deleteCustomerPayment($customerId, $paymentId);
+        $result = DB::transaction(function () use ($customerId, $paymentId) {
+            $payment = Payment::where('customer_id', $customerId)->lockForUpdate()->findOrFail($paymentId);
+            abort_if($payment->source === Payment::SOURCE_DEMO, 422, 'Demo entries remain in the payment history.');
+            abort_if($this->journal->refunded($paymentId) > 0, 422, 'A payment with recorded refunds cannot be voided.');
+            $result = (bool) $payment->delete();
+            $this->journal->syncReceipt($payment);
+
+            return $result;
+        }, 3);
         AdminCountCacheService::clear();
 
         return $result;
